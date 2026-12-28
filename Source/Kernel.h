@@ -132,6 +132,7 @@ struct KEnv
 
 struct Kernels
 {
+    Tables::Wave own { nullptr, 0 };       // vom Benutzer geladene Wavetable des Oszillators
     struct Uni { float ph[kKern] {}, y1[kKern] {}, y2[kKern] {}, out[kKern] {}; };
     std::array<Uni, kUni> u {}; KEnv e[kKern]; float amp[kKern] {}, pk[kKern][3] {}; bool phased = false;
 
@@ -145,7 +146,7 @@ struct Kernels
     void render (float* L, float* R, int n, const float* K, const float* m, float hz, float sr, int uni, float detune, float spread, float note, float vel, bool gate, bool steady, Rng& rng)
     {
         float md[kKern][kKD] = {}; for (int j = 0; j < kMacros; ++j) for (int i = 0; i < kMacDest; ++i) if (const int d = (int) K[kmac (j, i, 0)]; d > 0) md[(d - 1) / kKD][(d - 1) % kKD] += K[kmac (j, i, 1)] * m[j];
-        struct C { int k, type, mod, src[3], ns, mip, frame; bool out; float inc, fb, a, da, l, r, pos; const float *w0, *w1; } c[kKern]; int cnt = 0; bool used[kKern] = {}; auto cl = [] (float x) { return std::clamp (x, 0.0f, 1.0f); }; auto& T = Tables::get();
+        struct C { int k, type, mod, src[3], ns, mip, frame, frames; bool out; float inc, fb, a, da, l, r, pos; const float *w0, *w1; } c[kKern]; int cnt = 0; bool used[kKern] = {}; auto cl = [] (float x) { return std::clamp (x, 0.0f, 1.0f); }; auto& T = Tables::get();
         // Reihenfolge: Modulatoren zuerst, Schleifen laufen mit einem Abtastwert Verzug
         for (int k = 0; k < kKern; ++k) if (K[kern (k, kOn)] < 0.5f) used[k] = true;
         while (true)
@@ -161,7 +162,7 @@ struct Kernels
             const float s = cl (q[kSus] + d[kdSustain]), en = steady ? (s > 0.05f ? s : 0.5f) : e[best].step (cl (q[kAtt] + d[kdAttack]), cl (q[kDec] + d[kdDecay]), q[kLev1], q[kDec2], s, cl (q[kRel] + d[kdRelease]), gate, (float) n / sr);
             float lev = q[kLev] + d[kdLevel]; if (note < q[kLoSplit]) lev += q[kLoBias] * (q[kLoSplit] - note) / 48; if (note > q[kHiSplit]) lev += q[kHiBias] * (note - q[kHiSplit]) / 48;
             const float to = kscale ((int) q[kScale], cl (lev) * en * (1 - q[kVelo] * (1 - vel))); if (steady) amp[best] = to; x.a = amp[best]; x.da = (to - x.a) / (float) n; amp[best] = to;
-            const float fp = x.pos * (Tables::frames - 1); x.frame = std::min (Tables::frames - 2, (int) fp); const int t = (int) q[kWt]; x.w0 = T.at (t, x.mip, x.frame); x.w1 = T.at (t, x.mip, x.frame + 1); if (! phased && q[kPhase] < 360.5f) for (int z = 0; z < 1; ++z) u[(size_t) z].ph[best] = std::fmod (q[kPhase] / 360, 1.0f);
+            const int t = (int) q[kWt]; const auto W = t < Tables::count ? T.wave (t) : own.d ? own : T.wave (0); const float fp = x.pos * (float) (W.frames - 1); x.frames = W.frames; x.frame = std::min (W.frames - 2, (int) fp); x.w0 = W.at (x.mip, x.frame); x.w1 = W.at (x.mip, x.frame + 1); if (! phased && q[kPhase] < 360.5f) for (int z = 0; z < 1; ++z) u[(size_t) z].ph[best] = std::fmod (q[kPhase] / 360, 1.0f);
         }
         phased = true; const float norm = 1 / std::sqrt ((float) uni), dev = 88200 / sr; auto frac = [] (float z) { return z - std::floor (z); };
         for (int v = 0; v < uni; ++v)
@@ -177,7 +178,7 @@ struct Kernels
                     switch (q.type)
                     {
                         case ktSine: y = rd (T.bas (0, 0), ph); break;
-                        case ktTable: if (q.mod == kmWt && q.ns) { const float fp = std::clamp (q.pos + in, 0.0f, 1.0f) * (Tables::frames - 1); const int f = std::min (Tables::frames - 2, (int) fp); const float* w = q.w0 + (f - q.frame) * (Tables::size + 1); const float g = rd (w, ph); y = g + (fp - (float) f) * (rd (w + Tables::size + 1, ph) - g); } else { const float g = rd (q.w0, ph); y = g + (q.pos * (Tables::frames - 1) - (float) q.frame) * (rd (q.w1, ph) - g); } break;
+                        case ktTable: if (q.mod == kmWt && q.ns) { const float fp = std::clamp (q.pos + in, 0.0f, 1.0f) * (float) (q.frames - 1); const int f = std::min (q.frames - 2, (int) fp); const float* w = q.w0 + (f - q.frame) * (Tables::size + 1); const float g = rd (w, ph); y = g + (fp - (float) f) * (rd (w + Tables::size + 1, ph) - g); } else { const float g = rd (q.w0, ph); y = g + (q.pos * (Tables::frames - 1) - (float) q.frame) * (rd (q.w1, ph) - g); } break;
                         case ktSawUp: y = -rd (T.bas (q.mip, 2), ph); break;
                         case ktSawDown: y = rd (T.bas (q.mip, 2), ph); break;
                         case ktTriangle: y = rd (T.bas (q.mip, 1), ph); break;

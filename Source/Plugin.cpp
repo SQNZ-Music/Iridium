@@ -70,6 +70,7 @@ void OsmiaProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& mid)
     if (! tl.isLocked() || buf.getNumChannels() < 2) { buf.clear(); return; }
     for (size_t i = 0; i < raw.size(); ++i) engine.p[i] = raw[i]->load (std::memory_order_relaxed);
     if (const auto v = kver.load (std::memory_order_acquire); v != kseen) { kseen = v; for (size_t o = 0; o < kernel.size(); ++o) for (size_t i = 0; i < (size_t) osmia::kPatch; ++i) engine.kp[o][i] = kernel[o][i].load (std::memory_order_relaxed); }
+    if (auto* h = getPlayHead()) if (const auto q = h->getPosition()) if (const auto b = q->getBpm(); b && *b > 1) engine.bpm = (float) *b;
     auto *l = buf.getWritePointer (0), *r = buf.getWritePointer (1);
     int at = 0;
     for (const auto m : mid)
@@ -103,7 +104,7 @@ void OsmiaProcessor::loadPreset (int index)
         for (int j = 0; j < osmia::kMacros; ++j) v.insert ({ s + "m" + String (j), osmia::macroDefault (mode, j) });
         v.insert ({ s + "warp", osmia::jitterDefault (mode) });
     }
-    if (sample != osmia::builtInSample()) setSample (osmia::builtInSample());
+    readAssets ({}, {}, 57);
     for (int o = 0; o < osmia::kOscs; ++o) setPatch (o, osmia::presetPatch (o, q.v));
     apply (v); state.state.setProperty ("preset", String (q.name), nullptr); state.state.setProperty ("user", false, nullptr);
 }
@@ -125,7 +126,7 @@ bool OsmiaProcessor::saveUser (const String& name, const String& category)
     XmlElement x ("OSMIA_PRESET"); x.setAttribute ("version", 1); x.setAttribute ("name", n); x.setAttribute ("category", category);
     for (auto& d : osmia::defs()) if (d.id != "vol") { auto* e = x.createNewChildElement ("P"); e->setAttribute ("id", String (d.id)); e->setAttribute ("v", (double) state.getRawParameterValue (d.id)->load()); }
     x.addChildElement (kernelTree().createXml().release());
-    if (const auto s = sampleTree(); s.isValid()) x.addChildElement (s.createXml().release());
+    if (const auto s = assetTree(); s.isValid()) x.addChildElement (s.createXml().release());
     if (! x.writeTo (f)) return false;                       // schreibt erst in eine Nebendatei und tauscht dann
     state.state.setProperty ("preset", n, nullptr); state.state.setProperty ("user", true, nullptr); return true;
 }
@@ -143,28 +144,66 @@ bool OsmiaProcessor::loadUser (const File& f)
         float q[osmia::kMacros]; for (int j = 0; j < osmia::kMacros; ++j) q[j] = v[id + "m" + String (j)];
         setPatch (o, osmia::legacyPatch (q)); for (int j = 0; j < osmia::kMacros; ++j) v[id + "m" + String (j)] = q[j];
     }
-    readSample (x->getChildByName ("SAMPLE") ? ValueTree::fromXml (*x->getChildByName ("SAMPLE")) : ValueTree()); apply (v);
+    auto part = [&] (const char* n) { auto* c = x->getChildByName (n); return c ? ValueTree::fromXml (*c) : ValueTree(); }; readAssets (part ("ASSETS"), part ("SAMPLE"), v.count ("root") ? (int) v["root"] : 57); apply (v);
     state.state.setProperty ("preset", x->getStringAttribute ("name", f.getFileNameWithoutExtension()), nullptr); state.state.setProperty ("user", true, nullptr); return true;
 }
 
-void OsmiaProcessor::setSample (std::shared_ptr<const osmia::Sample> s)
+void OsmiaProcessor::setSet (int o, Set s)
 {
-    sample = s;
-    { const SpinLock::ScopedLockType sl (lock); std::swap (engine.sample, s); }
-}   // das alte Sample wird hier freigegeben, nicht im Audio-Thread
+    sets[(size_t) o] = s; { const SpinLock::ScopedLockType sl (lock); std::swap (engine.set[(size_t) o], s); } ++assets;
+}   // das alte Material wird hier freigegeben, nicht im Audio-Thread
+void OsmiaProcessor::setTable (int o, Table t)
+{
+    tables[(size_t) o] = t; { const SpinLock::ScopedLockType sl (lock); std::swap (engine.own[(size_t) o], t); } ++assets;
+}
 
-bool OsmiaProcessor::loadSample (const File& f)
+// Mono, auf Spitze 1 gebracht. low/high: Bereich aus der Datei, la/lb: Schleife
+static std::shared_ptr<osmia::Sample> readFile (const File& f, double maxSeconds, osmia::Zone* z = nullptr, int* note = nullptr)
 {
-    AudioFormatManager fm; fm.registerBasicFormats();
-    std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f));
-    if (r == nullptr || r->lengthInSamples < 64 || r->sampleRate < 1000) return false;
-    const int n = (int) jmin (r->lengthInSamples, (int64) (r->sampleRate * 20));     // hoechstens 20 s
-    AudioBuffer<float> b (2, n); r->read (&b, 0, n, 0, true, true);
-    auto s = std::make_shared<osmia::Sample>(); s->rate = r->sampleRate; s->name = f.getFileNameWithoutExtension().toStdString(); s->data.resize ((size_t) n);
-    float pk = 1e-6f;
-    for (int i = 0; i < n; ++i) { s->data[(size_t) i] = 0.5f * (b.getSample (0, i) + b.getSample (1, i)); pk = jmax (pk, std::abs (s->data[(size_t) i])); }
+    AudioFormatManager fm; fm.registerBasicFormats(); std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f));
+    if (r == nullptr || r->lengthInSamples < 16 || r->sampleRate < 1000) return nullptr;
+    const int n = (int) jmin (r->lengthInSamples, (int64) (r->sampleRate * maxSeconds)); AudioBuffer<float> b (2, n); if (! r->read (&b, 0, n, 0, true, true)) return nullptr;
+    auto s = std::make_shared<osmia::Sample>(); s->rate = r->sampleRate; s->name = f.getFileNameWithoutExtension().toStdString(); s->data.resize ((size_t) n); float pk = 1e-6f;
+    for (int i = 0; i < n; ++i) { const float x = 0.5f * (b.getSample (0, i) + b.getSample (1, i)); s->data[(size_t) i] = std::isfinite (x) ? x : 0; pk = jmax (pk, std::abs (s->data[(size_t) i])); }
     for (auto& x : s->data) x /= pk;
-    setSample (s); return true;
+    const auto& m = r->metadataValues; if (note != nullptr) *note = m.containsKey ("MidiUnityNote") ? jlimit (0, 127, m["MidiUnityNote"].getIntValue()) : -1;
+    if (z != nullptr)
+    {
+        if (m["NumSampleLoops"].getIntValue() > 0) { const double a = m["Loop0Start"].getDoubleValue(), e = m["Loop0End"].getDoubleValue() + 1; if (a >= 0 && e > a + 8 && e <= n) { z->la = a; z->lb = e; } }
+        if (m.containsKey ("HighVelocity")) { const int lo = m["LowVelocity"].getIntValue(), hi = m["HighVelocity"].getIntValue(); if (hi >= lo && hi > 0 && hi <= 127) { z->vlo = jmax (1, lo); z->vhi = hi; } }
+    }
+    return s;
+}
+
+String OsmiaProcessor::importSamples (int o, const Array<File>& files, bool add)
+{
+    auto set = std::make_shared<osmia::SampleSet>(); if (add && sets[(size_t) o] != osmia::builtInSet()) set->z = sets[(size_t) o]->z;
+    int bad = 0; const size_t before = set->z.size(); double used = 0; for (auto& z : set->z) used += (double) z.s->data.size() / z.s->rate;
+    const int n = jmin (files.size(), 64 - (int) before); if (n <= 0) return String::fromUTF8 ("Mehr als 64 Samples passen nicht in einen Oszillator.");
+    const double each = jmin (20.0, (240.0 - used) / n); if (each < 0.5) return String::fromUTF8 ("Der Speicher dieses Oszillators ist voll (240 Sekunden).");
+    for (int i = 0; i < n; ++i)
+    {
+        osmia::Zone z; int note = -1; const auto s = readFile (files[i], each, &z, &note); if (s == nullptr || s->data.size() < 64) { ++bad; continue; }
+        z.root = osmia::guessRoot (*s, note); z.s = s; set->z.push_back (z);
+    }
+    if (set->z.size() == before) return "Diese Datei konnte nicht gelesen werden.";
+    osmia::spreadZones (set->z); setSet (o, set); kernelEdited();
+    return bad ? String (bad) + (bad == 1 ? " Datei konnte" : " Dateien konnten") + " nicht gelesen werden." : files.size() > n ? String::fromUTF8 ("Nur die ersten ") + String (n) + " Dateien wurden geladen." : String();
+}
+
+String OsmiaProcessor::importTable (int o, const File& f, bool analyse)
+{
+    const auto s = readFile (f, 24); if (s == nullptr) return "Diese Datei konnte nicht gelesen werden.";
+    std::vector<float> c;
+    if (! analyse)
+    {
+        size_t cycle = 0; { FileInputStream in (f); MemoryBlock head; if (in.openedOk()) in.readIntoMemoryBlock (head, 65536); const auto* d = static_cast<const char*> (head.getData());      // viele Synths vermerken die Wellenlaenge als "clm <!>2048"
+            for (size_t i = 0; i + 24 < head.getSize(); ++i) if (std::memcmp (d + i, "clm ", 4) == 0 && std::memcmp (d + i + 8, "<!>", 3) == 0) { const int v = String (d + i + 11, 5).getIntValue(); if (v >= 64 && v <= 4096) cycle = (size_t) v; break; } }
+        c = osmia::cutCycles (s->data, cycle);
+    }
+    if (c.empty()) c = osmia::analyse (*s);                      // keine fertigen Wellen: als Aufnahme behandeln
+    const auto t = c.empty() ? nullptr : osmia::UserTable::make (s->name, std::move (c)); if (t == nullptr) return String::fromUTF8 ("Daraus l\xc3\xa4sst sich keine Wavetable bauen. Die Datei ist zu kurz oder still.");
+    setTable (o, t); auto* p = state.getParameter ("osc" + String (o + 1) + "_table"); p->beginChangeGesture(); p->setValueNotifyingHost (p->convertTo0to1 ((float) osmia::Tables::count)); p->endChangeGesture(); kernelEdited(); return {};
 }
 
 void OsmiaProcessor::setPatch (int o, const osmia::KPatch& p) { for (size_t i = 0; i < p.size(); ++i) kernel[(size_t) o][i].store (p[i], std::memory_order_relaxed); kver.fetch_add (1, std::memory_order_release); ++setCount; }
@@ -192,30 +231,62 @@ void OsmiaProcessor::readKernel (const ValueTree& t)
     }
 }
 
-ValueTree OsmiaProcessor::sampleTree() const                 // eigenes Sample als 16 Bit, sonst leer
+static var pack (const std::vector<float>& d, float gain = 1)      // 16 Bit
 {
-    if (sample == osmia::builtInSample()) return {};
-    MemoryBlock mb (sample->data.size() * 2); auto* d = static_cast<int16*> (mb.getData());
-    for (size_t i = 0; i < sample->data.size(); ++i) d[i] = (int16) roundToInt (jlimit (-1.0f, 1.0f, sample->data[i]) * 32767.0f);
-    ValueTree s ("SAMPLE"); s.setProperty ("name", String (sample->name), nullptr); s.setProperty ("rate", sample->rate, nullptr); s.setProperty ("data", var (mb), nullptr);
-    return s;
+    MemoryBlock mb (d.size() * 2); auto* p = static_cast<int16*> (mb.getData()); for (size_t i = 0; i < d.size(); ++i) p[i] = (int16) roundToInt (jlimit (-1.0f, 1.0f, d[i] * gain) * 32767.0f); return var (mb);
+}
+static std::vector<float> unpack (const var& v)
+{
+    MemoryBlock own; auto* mb = v.getBinaryData(); if (mb == nullptr && v.isString() && own.fromBase64Encoding (v.toString())) mb = &own;      // aus XML kommt Text zurueck
+    std::vector<float> d (mb != nullptr ? mb->getSize() / 2 : 0); if (! d.empty()) { auto* p = static_cast<const int16*> (mb->getData()); for (size_t i = 0; i < d.size(); ++i) d[i] = (float) p[i] / 32767.0f; } return d;
 }
 
-void OsmiaProcessor::readSample (const ValueTree& c)
+ValueTree OsmiaProcessor::assetTree() const                 // eigene Samples und Wavetables, sonst leer
 {
-    MemoryBlock own; const auto data = c["data"]; auto* mb = data.getBinaryData();
-    if (mb == nullptr && data.isString() && own.fromBase64Encoding (data.toString())) mb = &own;      // aus XML kommt Text zurueck
-    if (mb == nullptr || mb->getSize() < 128) { setSample (osmia::builtInSample()); return; }
-    auto s = std::make_shared<osmia::Sample>(); s->name = c["name"].toString().toStdString(); s->rate = jlimit (1000.0, 768000.0, (double) c["rate"]);
-    s->data.resize (mb->getSize() / 2); auto* d = static_cast<const int16*> (mb->getData());
-    for (size_t i = 0; i < s->data.size(); ++i) s->data[i] = (float) d[i] / 32767.0f;
-    setSample (s);
+    ValueTree t ("ASSETS"); bool any = false;
+    for (int o = 0; o < osmia::kOscs; ++o)
+    {
+        ValueTree c ("OSC"); const auto& s = sets[(size_t) o]; int same = -1; for (int q = 0; q < o; ++q) if (sets[(size_t) q] == s) { same = q; break; }
+        if (s != osmia::builtInSet() && same >= 0) c.setProperty ("same", same, nullptr);
+        else if (s != osmia::builtInSet()) for (auto& z : s->z)
+        {
+            ValueTree q ("ZONE"); const bool in = z.s == osmia::builtInSample(); q.setProperty ("name", String::fromUTF8 (z.s->name.c_str()), nullptr); for (auto [n, v] : { std::pair { "root", z.root }, { "lo", z.lo }, { "hi", z.hi }, { "vlo", z.vlo }, { "vhi", z.vhi }, { "intern", (int) in } }) q.setProperty (n, v, nullptr);
+            q.setProperty ("la", z.la, nullptr); q.setProperty ("lb", z.lb, nullptr); if (! in) { q.setProperty ("rate", z.s->rate, nullptr); q.setProperty ("data", pack (z.s->data), nullptr); } c.appendChild (q, nullptr);
+        }
+        if (const auto& w = tables[(size_t) o]; w != nullptr) { float pk = 1e-6f; for (auto x : w->raw) pk = jmax (pk, std::abs (x)); ValueTree q ("TABLE"); q.setProperty ("name", String::fromUTF8 (w->name.c_str()), nullptr); q.setProperty ("data", pack (w->raw, 1 / pk), nullptr); c.appendChild (q, nullptr); }
+        any |= c.getNumChildren() > 0 || c.getNumProperties() > 0; t.appendChild (c, nullptr);
+    }
+    return any ? t : ValueTree();
+}
+
+void OsmiaProcessor::readAssets (const ValueTree& t, const ValueTree& alt, int altRoot)
+{
+    std::array<Set, osmia::kOscs> ns { osmia::builtInSet(), osmia::builtInSet(), osmia::builtInSet() }; std::array<Table, osmia::kOscs> nt;
+    if (t.isValid()) for (int o = 0; o < osmia::kOscs; ++o)
+    {
+        const auto c = t.getChild (o); if (c.hasProperty ("same")) { ns[(size_t) o] = ns[(size_t) jlimit (0, o, (int) c["same"])]; }
+        auto set = std::make_shared<osmia::SampleSet>();
+        for (const auto& q : c)
+        {
+            if (q.hasType ("TABLE")) { auto d = unpack (q["data"]); d.resize (jmin (d.size() / osmia::Tables::size, osmia::kMaxWaves) * osmia::Tables::size); if (! d.empty()) nt[(size_t) o] = osmia::UserTable::make (q["name"].toString().toStdString(), std::move (d)); continue; }
+            osmia::Zone z; auto num = [&] (const char* n, int lo, int hi) { return jlimit (lo, hi, (int) q[n]); }; z.root = num ("root", 0, 127); z.lo = num ("lo", 0, 127); z.hi = num ("hi", 0, 127); z.vlo = num ("vlo", 1, 127); z.vhi = num ("vhi", 1, 127);
+            if ((int) q["intern"]) z.s = osmia::builtInSample(); else { auto s = std::make_shared<osmia::Sample>(); s->name = q["name"].toString().toStdString(); s->rate = jlimit (1000.0, 768000.0, (double) q["rate"]); s->data = unpack (q["data"]); if (s->data.size() < 64) continue; z.s = s; }
+            const double n = (double) z.s->data.size(); z.la = jlimit (0.0, n, (double) q["la"]); z.lb = jlimit (0.0, n, (double) q["lb"]); set->z.push_back (z);
+        }
+        if (! set->z.empty()) ns[(size_t) o] = set;
+    }
+    else if (auto d = unpack (alt["data"]); d.size() >= 64 || altRoot != 57)
+    {
+        auto set = std::make_shared<osmia::SampleSet>(); osmia::Zone z; z.root = altRoot; if (d.size() >= 64) { auto s = std::make_shared<osmia::Sample>(); s->name = alt["name"].toString().toStdString(); s->rate = jlimit (1000.0, 768000.0, (double) alt["rate"]); s->data = std::move (d); z.s = s; } else z.s = osmia::builtInSample();
+        set->z.push_back (z); ns.fill (set);
+    }
+    for (int o = 0; o < osmia::kOscs; ++o) { if (sets[(size_t) o] != ns[(size_t) o]) setSet (o, ns[(size_t) o]); if (tables[(size_t) o] != nt[(size_t) o]) setTable (o, nt[(size_t) o]); }
 }
 
 void OsmiaProcessor::getStateInformation (MemoryBlock& out)
 {
-    auto t = state.copyState(); t.removeChild (t.getChildWithName ("SAMPLE"), nullptr);
-    if (const auto s = sampleTree(); s.isValid()) t.appendChild (s, nullptr);
+    auto t = state.copyState(); for (auto* n : { "SAMPLE", "ASSETS" }) t.removeChild (t.getChildWithName (n), nullptr);
+    if (const auto s = assetTree(); s.isValid()) t.appendChild (s, nullptr);
     t.appendChild (kernelTree(), nullptr);
     MemoryOutputStream os (out, false); t.writeToStream (os);
 }
@@ -224,7 +295,7 @@ void OsmiaProcessor::setStateInformation (const void* data, int size)
 {
     auto t = ValueTree::readFromData (data, (size_t) size);
     if (! t.hasType (state.state.getType())) return;
-    const auto c = t.getChildWithName ("SAMPLE"); readSample (c); t.removeChild (c, nullptr);
+    { const auto a = t.getChildWithName ("ASSETS"), c = t.getChildWithName ("SAMPLE"), q = t.getChildWithProperty ("id", "root"); readAssets (a, c, q.isValid() ? (int) q["value"] : 57); for (auto& z : { a, c, q }) t.removeChild (z, nullptr); }
     if (const auto k = t.getChildWithName ("KERNEL"); k.isValid()) { readKernel (k); t.removeChild (k, nullptr); }
     else for (int o = 0; o < osmia::kOscs; ++o)               // Projekt aus 0.7 oder aelter: alter Kernel
     {

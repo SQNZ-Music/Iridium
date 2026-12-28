@@ -302,6 +302,11 @@ P('Strings','Bowed Comb',[X(RS(.55,.95,exc=.93,q=.7,spr=.8),colm=3,atk=.55,hic=.
 P('Drums & FX','Bouncing Bead',[X(RS(.7,.95,rep=16,q=.5,spread=.62),acc=.55,sprm=1)],a=(.001,3,.6,.6,.5),fx='dm .15 dt .21 rm .28')
 P('Atmo','Random Pollen',[X(PT(.35,.85,n=6,len=.55,spread=.75,jit=.5),pitm=2,gatk=.08,gdec=.7),PT(.6,.5,-12,n=5,len=.9)],('lp24',4200,.1,0,.2),None,(1.4,2,1,3.4),'l1>o10:.2',{1:('sine',.05)},'dm .32 dt .55 df .5 rs .92 rm .46')
 P('Synth','Tape Loop',[X(PT(0,.85,spr=.5),smpm=2),X(PT(.4,.55,12,spr=.5),smpm=2)],('lp24',3200,.15,.1,.3),(.01,1.5,.4,.6),(.02,1,.95,.5,.4),'l1>pit:.05',{1:('sine',.5)},'cho .3 rm .25')
+# 0.11: Pitch Map, Travel im Tempo, Sample als Anreger
+P('Atmo','Chord Cloud',[X(PT(.3,.85,n=8,len=.85,spread=1,jit=.35),pitm=3,map2=7,map3=12,map4=16,map5=-12,map6=19)],('lp24',5200,.1,0,.2),None,(1.2,2,1,3.2),'l1>o10:.25',{1:('sine',.06)},'dm .25 dt .5 df .45 rs .9 rm .42')
+P('Motion','Map Roulette',[X(PT(.45,.9,n=4,len=.35,spread=.75,jit=.2),pitm=4,map2=12,map3=7,map4=3,map5=10,gatk=.03,gdec=.6)],('lp24',6000,.15,0,.3),None,(.01,1,1,.5,.4),'whl>o13:-.6',fx='dm .3 dt .25 df .5 rm .25')
+P('Motion','Tempo Table',[X(WT('sync',0,.85,trav=.92,uni=2,det=.2),trvm=5,step=1),WF('sqr',.5,-12)],('lp24',2200,.3,.1,.3),(.001,.8,.4,.4),(.005,1,1,.3,.4),fx='cho .15 dm .25 dt .25 df .4 rm .18')
+P('Bells','Glass Exciter',[X(RS(.45,.95,exc=.45,q=.74,spread=.56),exc=1,f0=.1)],a=(.001,4,0,1.4,.55),fx='cho .15 dm .15 rm .3')
 # Angeschlagene Klaenge: jeder Anschlag beginnt in derselben Phase
 for c,_,v in ALL:
     if c not in('Pad','Atmo','Strings','Motion'):

@@ -1,7 +1,7 @@
 #pragma once
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_utils/juce_audio_utils.h>
-#include "Engine.h"
+#include "Import.h"
 
 class OsmiaProcessor : public juce::AudioProcessor
 {
@@ -31,9 +31,14 @@ public:
     static juce::File userFile (const juce::String& name);
     bool saveUser (const juce::String& name, const juce::String& category);
     bool loadUser (const juce::File&);
-    bool loadSample (const juce::File&);                 // nur vom Message-Thread
-    void setSample (std::shared_ptr<const osmia::Sample>);
-    std::shared_ptr<const osmia::Sample> getSample() const { return sample; }
+    // Samples und eigene Wavetables, je Oszillator. Alles nur vom Message-Thread. Rueckgabe: Fehlertext oder leer.
+    using Set = std::shared_ptr<const osmia::SampleSet>; using Table = std::shared_ptr<const osmia::UserTable>;
+    juce::String importSamples (int o, const juce::Array<juce::File>&, bool add);
+    juce::String importTable (int o, const juce::File&, bool analyse);
+    void setSet (int o, Set); void setTable (int o, Table);
+    Set getSet (int o) const { return sets[(size_t) o]; }
+    Table getTable (int o) const { return tables[(size_t) o]; }
+    std::atomic<juce::uint32> assets { 0 };                    // zaehlt mit, damit die Oberflaeche nachzieht
 
     // Kernel-Oszillatoren: 247 Werte je Oszillator, ausserhalb der Host-Parameter (automatisierbar sind die fuenf Makros)
     float kget (int o, int i) const { return kernel[(size_t) o][(size_t) i].load (std::memory_order_relaxed); }
@@ -54,11 +59,11 @@ private:
     std::array<std::array<std::atomic<float>, osmia::kPatch>, osmia::kOscs> kernel; juce::uint32 kseen = 0;
     juce::ValueTree kernelTree() const;
     void readKernel (const juce::ValueTree&);
-    juce::ValueTree sampleTree() const;
-    void readSample (const juce::ValueTree&);
+    juce::ValueTree assetTree() const;
+    void readAssets (const juce::ValueTree& neu, const juce::ValueTree& alt, int altRoot);      // alt: ein Sample fuer alle, bis 0.10
     void midi (const juce::MidiMessage&);
     osmia::Engine engine;
     std::array<std::atomic<float>*, osmia::kParams> raw {};
-    std::shared_ptr<const osmia::Sample> sample = osmia::builtInSample();
+    std::array<Set, osmia::kOscs> sets { osmia::builtInSet(), osmia::builtInSet(), osmia::builtInSet() }; std::array<Table, osmia::kOscs> tables;
     juce::SpinLock lock;
 };

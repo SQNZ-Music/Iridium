@@ -193,8 +193,8 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
     }
     void wavetable (Graphics& g, int o, Rectangle<float> r, Colour c)
     {
-        const int t = (int) get (osc (o, oTable)); const float warp = get (osc (o, oWarp)), bril = get (osc (o, oBril)); constexpr int N = 40, M = 120; const float sc = jmin (2.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
-        const String key = String (t) + "/" + String (warp, 3) + "/" + String (yaw, 3) + "/" + String (o) + "/" + String (sc) + "/" + String (bril, 3) + getLocalBounds().toString();
+        const int t = (int) get (osc (o, oTable)); const auto ut = t == Tables::count ? pr.getTable (o) : nullptr; const auto wv = ut ? ut->wave() : Tables::get().wave (t < Tables::count ? t : 0); const float warp = get (osc (o, oWarp)), bril = get (osc (o, oBril)); constexpr int N = 40, M = 120; const float sc = jmin (2.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        const String key = String (t) + "/" + String (warp, 3) + "/" + String (yaw, 3) + "/" + String (o) + "/" + String (sc) + "/" + String (bril, 3) + "/" + String (ut ? (int) pr.assets.load() : -1) + getLocalBounds().toString();
         if (key != meshKey)
         {
             meshKey = key; mesh = Image (Image::ARGB, roundToInt ((float) getWidth() * sc), roundToInt ((float) getHeight() * sc), true); Graphics m (mesh); m.addTransform (AffineTransform::scale (sc)); constexpr float fl = -1.05f;
@@ -204,7 +204,7 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
             for (int i = N; i >= 0; --i)                                   // von hinten nach vorn, vordere Wellen verdecken hintere
             {
                 const float z = (float) i / N; Path p;
-                for (int k = 0; k <= M; ++k) { cur[(size_t) k] = proj (r, (float) k / M, z, Osc::wt (t, 4, z, warp, 1, jmin (0.9999f, (float) k / M), bril)); if (k) p.lineTo (cur[(size_t) k]); else p.startNewSubPath (cur[0]); }
+                for (int k = 0; k <= M; ++k) { cur[(size_t) k] = proj (r, (float) k / M, z, Osc::wt (wv, 4, z, warp, 1, jmin (0.9999f, (float) k / M), bril)); if (k) p.lineTo (cur[(size_t) k]); else p.startNewSubPath (cur[0]); }
                 // Farbe folgt der Auslenkung: Taeler blau, Kaemme in der Farbe der Synthese, Spitzen fast weiss
                 const float near = 1 - z, yh = proj (r, 0.5f, z, 1).y, yl = proj (r, 0.5f, z, -1).y, al = 0.42f + 0.58f * near;
                 auto heat = [&] (float am) { ColourGradient q (c.interpolatedWith (Colours::white, 0.65f).withAlpha (am), 0, yh, Colour (0xff2f6dff).withAlpha (am), 0, yl, false); q.addColour (0.32, c.withAlpha (am)); q.addColour (0.68, c.interpolatedWith (Colour (0xffb0309a), 0.65f).withAlpha (am)); return q; };
@@ -219,10 +219,10 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
         }
         g.drawImage (mesh, getLocalBounds().toFloat()); g.setOpacity (0.8f); g.drawImage (shine, getLocalBounds().toFloat()); g.setOpacity (1);
         const float pos = macro (o, 0), spc = std::exp2 ((macro (o, 1) - 0.5f) * 5); Path p, w; float y0 = 1e9f;       // aktuelle Welle samt Vorhang bis zum Boden
-        for (int k = 0; k <= 240; ++k) { auto q = proj (r, (float) k / 240, pos, Osc::wt (t, 2, pos, warp, spc, jmin (0.9999f, (float) k / 240), bril)); y0 = jmin (y0, q.y); if (k) p.lineTo (q); else p.startNewSubPath (q); }
+        for (int k = 0; k <= 240; ++k) { auto q = proj (r, (float) k / 240, pos, Osc::wt (wv, 2, pos, warp, spc, jmin (0.9999f, (float) k / 240), bril)); y0 = jmin (y0, q.y); if (k) p.lineTo (q); else p.startNewSubPath (q); }
         const auto b0 = proj (r, 0, pos, -1.05f), b1 = proj (r, 1, pos, -1.05f); w = p; w.lineTo (b1); w.lineTo (b0); w.closeSubPath(); g.setGradientFill (ColourGradient (hot.withAlpha (0.38f), 0, y0, hot.withAlpha (0.0f), 0, jmax (b0.y, b1.y), false)); g.fillPath (w);
         glow (g, p, hot, 2.2f);
-        g.setColour (cream); g.setFont (font (17)); g.drawText (String (def (osc (o, oTable)).choices[(size_t) t]), r.withHeight (22), Justification::centred);
+        g.setColour (cream); g.setFont (font (17)); g.drawText (ut ? String (ut->name) : t == Tables::count ? String ("Keine eigene Wavetable geladen") : String (def (osc (o, oTable)).choices[(size_t) t]), r.withHeight (22), Justification::centred);
     }
     // Verschaltung: Traeger unten am Ausgang, Modulatoren darueber
     static void algorithm (Graphics& g, const KPatch& K, Rectangle<float> r, Colour c, int sel = -1)
@@ -252,16 +252,18 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
     }
     void particle (Graphics& g, int o, Rectangle<float> r, Colour c)
     {
-        auto lanes = r.removeFromTop (r.getHeight() * 0.42f), w = r.withTrimmedTop (12); auto s = pr.getSample(); const size_t N = s->data.size(); auto& L = pr.live();
+        auto lanes = r.removeFromTop (r.getHeight() * 0.42f), w = r.withTrimmedTop (12); auto& L = pr.live(); const auto set = pr.getSet (o); const auto& zn = set->z[(size_t) jlimit (0, (int) set->z.size() - 1, L.on ? (int) L.zone[o].load() : 0)]; const auto s = zn.s; const size_t N = s->data.size(); const int sm = (int) get (osc (o, oSmpM));
         const float pos = macro (o, 0), j = 0.004f + 0.25f * get (osc (o, oWarp)) * get (osc (o, oWarp)); auto X = [&] (float v) { return w.getX() + jlimit (0.0f, 1.0f, v) * w.getWidth(); };
-        g.setColour (c.withAlpha (0.13f)); g.fillRect (Rectangle<float>::leftTopRightBottom (X (pos - j), lanes.getY(), X (pos + j), w.getBottom()));
+        g.setColour (c.withAlpha (sm ? 0.0f : 0.13f)); g.fillRect (Rectangle<float>::leftTopRightBottom (X (pos - j), lanes.getY(), X (pos + j), w.getBottom()));
         const float len = 0.012f * std::pow (250.0f / 12, macro (o, 2)) * (float) s->rate / (float) N * w.getWidth();
         for (int i = 0; i < 8; ++i) { const float y = lanes.getY() + lanes.getHeight() * ((float) i + 0.5f) / 8; g.setColour (cream.withAlpha (0.08f)); g.fillRect (w.getX(), y, w.getWidth(), 1.0f);
-            for (int k : { i, i + 8 }) if (const float a = L.on ? L.size[o][k].load() : 0.0f; a > 0.01f) { const float hw = jmax (7.0f, len / 2), h = 5.5f, x = X (L.grain[o][k]); Path q; q.startNewSubPath (x - hw, y); q.lineTo (x - hw + 5, y - h); q.lineTo (x + hw - 5, y - h); q.lineTo (x + hw, y); q.lineTo (x + hw - 5, y + h); q.lineTo (x - hw + 5, y + h); q.closeSubPath(); g.setColour ((k < 8 ? modeCol[1] : modeCol[0]).withAlpha (0.25f + 0.75f * a)); g.fillPath (q); } }
+            for (int k : { i, i + 8 }) if (const float a = L.on && ! sm ? L.size[o][k].load() : 0.0f; a > 0.01f) { const float hw = jmax (7.0f, len / 2), h = 5.5f, x = X (L.grain[o][k]); Path q; q.startNewSubPath (x - hw, y); q.lineTo (x - hw + 5, y - h); q.lineTo (x + hw - 5, y - h); q.lineTo (x + hw, y); q.lineTo (x + hw - 5, y + h); q.lineTo (x - hw + 5, y + h); q.closeSubPath(); g.setColour ((k < 8 ? modeCol[1] : modeCol[0]).withAlpha (0.25f + 0.75f * a)); g.fillPath (q); } }
         const int n = (int) w.getWidth(); Path p; std::vector<float> pk ((size_t) n);
         for (int i = 0; i < n; ++i) { const size_t f = N * (size_t) i / (size_t) n, e = N * (size_t) (i + 1) / (size_t) n; float m = 0; for (size_t q = f; q < e; q += jmax ((size_t) 1, (e - f) / 40)) m = jmax (m, std::abs (s->data[q])); pk[(size_t) i] = m; }
         p.startNewSubPath (w.getX(), w.getCentreY()); for (int i = 0; i < n; ++i) p.lineTo (w.getX() + (float) i, w.getCentreY() - pk[(size_t) i] * w.getHeight() * 0.48f); for (int i = n; --i >= 0;) p.lineTo (w.getX() + (float) i, w.getCentreY() + pk[(size_t) i] * w.getHeight() * 0.48f); p.closeSubPath();
-        g.setColour (c.withAlpha (0.8f)); g.fillPath (p); g.setColour (hot); g.fillRect (X (pos) - 1, lanes.getY(), 2.5f, w.getBottom() - lanes.getY());
+        g.setColour (c.withAlpha (0.8f)); g.fillPath (p); if (sm && L.on) { const float x = X (L.head2[o]); g.setColour (Colours::white.withAlpha (0.25f)); g.fillRect (x - 3, w.getY(), 7.0f, w.getHeight()); g.setColour (Colours::white); g.fillRect (x, w.getY(), 1.5f, w.getHeight()); }
+        if (zn.lb > zn.la) { g.setColour (cream.withAlpha (0.5f)); for (double q : { zn.la, zn.lb }) g.fillRect (X ((float) (q / (double) N)), w.getY(), 1.0f, w.getHeight()); }
+        g.setColour (hot); g.fillRect (X (pos) - 1, lanes.getY(), 2.5f, w.getBottom() - lanes.getY());
         g.setColour (cream); g.setFont (font (14)); g.drawText (String (s->name), w.translated (0, -19).withHeight (18), Justification::centredLeft); g.drawText (String ((double) N / s->rate, 2) + " s", w.translated (0, -19).withHeight (18), Justification::centredRight);
     }
     void resonator (Graphics& g, int o, Rectangle<float> r, Colour c)
@@ -406,6 +408,50 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
         if (b >= 0) set (b, d1 + dy);
     }
     void mouseUp (const MouseEvent&) override { auto [a, b] = targets(); if (a >= 0) par (a).endChangeGesture(); if (b >= 0) par (b).endChangeGesture(); }
+};
+
+// Samples auf der Tastatur: waagerecht Tasten, senkrecht Velocity. Raender und Flaeche ziehen, Punkt unten = Grundton
+struct ZoneMap : Component
+{
+    OsmiaProcessor& pr; int o = 0, sel = 0, part = 0; std::vector<Zone> z; Zone z0; Point<float> down; uint32 seen = 0;
+    ZoneMap (OsmiaProcessor& p) : pr (p) { setOpaque (true); }
+    void sync (int osc) { if (osc != o) sel = 0; o = osc; z = pr.getSet (o)->z; seen = pr.assets.load(); sel = jlimit (0, jmax (0, (int) z.size() - 1), sel); repaint(); }
+    void commit() { auto s = std::make_shared<SampleSet>(); s->z = z; pr.setSet (o, s); pr.kernelEdited(); seen = pr.assets.load(); repaint(); }
+    void remove() { if (z.size() < 2) pr.setSet (o, builtInSet()); else { z.erase (z.begin() + sel); auto s = std::make_shared<SampleSet>(); s->z = z; pr.setSet (o, s); } pr.kernelEdited(); sync (o); }
+    Rectangle<float> area() const { return getLocalBounds().toFloat().reduced (22, 0).withTrimmedTop (38).withTrimmedBottom (54); }
+    float X (float n) const { return area().getX() + n / 128 * area().getWidth(); } float Y (float v) const { return area().getBottom() - v / 127 * area().getHeight(); }
+    Rectangle<float> box (const Zone& q) const { return Rectangle<float>::leftTopRightBottom (X ((float) q.lo), Y ((float) q.vhi), X ((float) q.hi + 1), Y ((float) q.vlo - 1)); }
+    static String note (int n) { return MidiMessage::getMidiNoteName (n, true, true, 3); }
+    void paint (Graphics& g) override
+    {
+        g.fillAll (black); const auto r = area(); const auto c = modeCol[(int) pr.state.getRawParameterValue (def (osc (o, oMode)).id)->load()]; View::grid (g, r, 0, 4); View::hud (g, getLocalBounds().toFloat().reduced (4), c);
+        for (int n = 0; n < 128; ++n) { const bool b = MidiMessage::isMidiNoteBlack (n); g.setColour (b ? Colour (0xff0b0f16) : Colour (0xff8391a5)); g.fillRect (X ((float) n), r.getBottom() + 3, r.getWidth() / 128 - 0.7f, 10.0f); if (n % 12 == 0) { g.setColour (cream.withAlpha (0.10f)); g.fillRect (X ((float) n), r.getY(), 1.0f, r.getHeight()); g.setColour (dim); g.setFont (font (12)); g.drawText (note (n), Rectangle<float> (X ((float) n), r.getBottom() + 13, 40, 14), Justification::left); } }
+        const int act = pr.live().on ? (int) pr.live().zone[o].load() : -1;
+        for (int k = 0; k <= (int) z.size(); ++k)
+        {
+            const int i = k == (int) z.size() ? sel : k; if (i >= (int) z.size() || (k == sel && k < (int) z.size())) continue; const auto& q = z[(size_t) i]; const auto b = box (q).reduced (0.8f); const bool on = i == sel;      // die gewaehlte zuletzt, also oben
+            g.setGradientFill (ColourGradient (c.withAlpha (on ? 0.5f : 0.22f), 0, b.getY(), c.withAlpha (on ? 0.16f : 0.06f), 0, b.getBottom(), false)); g.fillRoundedRectangle (b, 3); g.setColour (i == act ? hot : on ? Colours::white : c.withAlpha (0.7f)); g.drawRoundedRectangle (b, 3, on || i == act ? 1.6f : 1.0f);
+            if (b.getWidth() > 34) { g.setColour (cream); g.setFont (font (13, on)); g.drawText (String (q.s->name), b.reduced (5, 3), Justification::topLeft); }
+            const auto d = Rectangle<float> (on ? 11.0f : 6.0f, on ? 11.0f : 6.0f).withCentre ({ X ((float) q.root + 0.5f), r.getBottom() + 8 }); g.setColour (on ? hot : c); g.fillEllipse (d); if (on) { g.setColour (Colours::white); g.drawEllipse (d, 1.2f); }
+        }
+        if (sel < (int) z.size()) { const auto& q = z[(size_t) sel]; g.setColour (cream); g.setFont (font (15, true)); g.drawText (String (q.s->name), 26, 12, 330, 22, Justification::centredLeft); g.setColour (c); g.setFont (font (15)); g.drawText ("Grundton " + note (q.root) + "     Tasten " + note (q.lo) + " bis " + note (q.hi) + "     Velocity " + String (q.vlo) + " bis " + String (q.vhi) + (q.lb > q.la ? "     mit Schleife" : ""), 360, 12, getWidth() - 386, 22, Justification::centredRight); }
+        g.setColour (dim); g.setFont (font (13)); g.drawText (u8 ("R\xc3\xa4nder oder Fl\xc3\xa4""che ziehen, Punkt = Grundton. Dateien lassen sich hierher ziehen."), getLocalBounds().withTrimmedBottom (3).withTrimmedRight (22).removeFromBottom (17), Justification::centredRight);
+    }
+    void mouseDown (const MouseEvent& e) override
+    {
+        down = e.position; part = 0; const auto r = area(); if (z.empty()) return;
+        if (down.y > r.getBottom()) { if (down.y > r.getBottom() + 26) return; float best = 1e9f; int hit = sel; for (int i = 0; i < (int) z.size(); ++i) { const float d = std::abs (X ((float) z[(size_t) i].root + 0.5f) - down.x) - (i == sel ? 3.0f : 0.0f); if (d < best) { best = d; hit = i; } } if (best < 12) { sel = hit; part = 5; z0 = z[(size_t) sel]; } repaint(); return; }
+        if (! box (z[(size_t) sel]).expanded (5).contains (down) || (e.getNumberOfClicks() == 2)) { int hit = -1; for (int k = 1; k <= (int) z.size(); ++k) { const int i = (sel + k) % (int) z.size(); if (box (z[(size_t) i]).contains (down)) { hit = i; break; } } if (hit < 0) return; sel = hit; }
+        z0 = z[(size_t) sel]; const auto b = box (z0); part = std::abs (down.x - b.getX()) < 6 ? 1 : std::abs (down.x - b.getRight()) < 6 ? 2 : std::abs (down.y - b.getY()) < 6 ? 3 : std::abs (down.y - b.getBottom()) < 6 ? 4 : 6; repaint();
+    }
+    void mouseDrag (const MouseEvent& e) override
+    {
+        if (part == 0 || sel >= (int) z.size()) return; auto& q = z[(size_t) sel]; int dx = roundToInt ((e.position.x - down.x) / area().getWidth() * 128), dy = roundToInt ((down.y - e.position.y) / area().getHeight() * 127); q = z0;
+        if (part == 1) q.lo = jlimit (0, q.hi, q.lo + dx); else if (part == 2) q.hi = jlimit (q.lo, 127, q.hi + dx); else if (part == 3) q.vhi = jlimit (q.vlo, 127, q.vhi + dy); else if (part == 4) q.vlo = jlimit (1, q.vhi, q.vlo + dy); else if (part == 5) q.root = jlimit (0, 127, q.root + dx); else { dx = jlimit (-q.lo, 127 - q.hi, dx); q.lo += dx; q.hi += dx; }
+        repaint();
+    }
+    void mouseUp (const MouseEvent&) override { if (part && sel < (int) z.size()) { const auto& q = z[(size_t) sel]; if (q.lo != z0.lo || q.hi != z0.hi || q.vlo != z0.vlo || q.vhi != z0.vhi || q.root != z0.root) commit(); } part = 0; }
+    void mouseMove (const MouseEvent& e) override { if (z.empty()) return; const auto b = box (z[(size_t) sel]); const auto p = e.position; const bool in = b.expanded (5).contains (p); setMouseCursor (in && (std::abs (p.x - b.getX()) < 6 || std::abs (p.x - b.getRight()) < 6) ? MouseCursor::LeftRightResizeCursor : in && (std::abs (p.y - b.getY()) < 6 || std::abs (p.y - b.getBottom()) < 6) ? MouseCursor::UpDownResizeCursor : MouseCursor::NormalCursor); }
 };
 
 struct Row : Component      // eine Zeile der Modulationsmatrix
@@ -577,26 +623,27 @@ struct KernelPage : Component
 } // namespace
 
 //==============================================================================
-struct Panel : Component, Timer
+struct Panel : Component, Timer, FileDragAndDropTarget
 {
-    OsmiaProcessor& pr; View view; OwnedArray<TextButton> nav, tabs, modes; OwnedArray<Knob> knobs; OwnedArray<Cell> cells; OwnedArray<Row> rows; Sounds sounds; KernelPage kpage; ComboBox ktpl; int ktab = 0; TextButton preset, store { "Speichern" }, prev { "<" }, next { ">" }, load { "Sample laden" }, envSelect { "Select" }, routing { "Routing" }, linkB { "Link" };
+    OsmiaProcessor& pr; View view; OwnedArray<TextButton> nav, tabs, modes; OwnedArray<Knob> knobs; OwnedArray<Cell> cells; OwnedArray<Row> rows; Sounds sounds; KernelPage kpage; ZoneMap zmap; ComboBox ktpl; int ktab = 0; TextButton preset, store { "Speichern" }, prev { "<" }, next { ">" }, load { "Laden" }, envSelect { "Select" }, routing { "Routing" }, linkB { "Link" };
     OwnedArray<PKnob> pk; PKnob *kOsc[kOscs][7] {}, *kLev[kOscs] {}, *kFil[6] {}, *kEnv[2][6] {}, *kDf[3] {}, *kLfo[3] {}, *kMaster = nullptr;
-    std::unique_ptr<FileChooser> fc; MidiKeyboardComponent kb; uint32 kseen = 0; int sub = 0, page = -1, back = 0, shown[kOscs] { -1, -1, -1 }, bank = 0, pair = 0; PKnob* lfoPick = nullptr;
+    std::unique_ptr<FileChooser> fc; File lastDir; uint32 aseen = 0; MidiKeyboardComponent kb; uint32 kseen = 0; int sub = 0, page = -1, back = 0, shown[kOscs] { -1, -1, -1 }, bank = 0, pair = 0; PKnob* lfoPick = nullptr;
     static constexpr int side = 148, top = 50, viewH = 296, py = 458, ph = 322;
     static constexpr int envA[3] = { 1, 2, 4 }, envB[3] = { 0, 3, 5 };       // Paare des Select-Tasters: oben / unten
 
-    Panel (OsmiaProcessor& p) : pr (p), view (p), sounds (p), kpage (p), kb (p.keys, MidiKeyboardComponent::horizontalKeyboard)
+    Panel (OsmiaProcessor& p) : pr (p), view (p), sounds (p), kpage (p), zmap (p), kb (p.keys, MidiKeyboardComponent::horizontalKeyboard)
     {
         const char* n[] = { "Osc 1", "Osc 2", "Osc 3", "Filter", "Env", "LFO", "Matrix", "Effekte" }; const char* id[] = { "osc1", "osc2", "osc3", "filter", "env", "lfo", "matrix", "fx" };
         for (int i = 0; i < 8; ++i) { auto* b = nav.add (new TextButton (n[i])); b->setComponentID (id[i]); b->onClick = [this, i] { if (i == pgFilter && page == pgFilter) view.former = ! view.former; setPage (i); }; addAndMakeVisible (b); b->setBounds (172 + i * 119, 9, 113, 32); }
         preset.setTitle (u8 ("Kl\xc3\xa4nge \xc3\xb6""ffnen")); preset.setComponentID ("sounds"); preset.onClick = [this] { if (page == pgSounds) setPage (back); else { back = page; sounds.scan(); sounds.sync(); setPage (pgSounds); } };
         store.onClick = [this] { if (page != pgSounds) preset.onClick(); sounds.name.grabKeyboardFocus(); }; sounds.changed = [this] { timerCallback(); };
         prev.setTitle ("Vorheriges Preset"); next.setTitle (String::fromUTF8 ("N\xc3\xa4""chstes Preset")); prev.onClick = [this] { sounds.step (-1); }; next.onClick = [this] { sounds.step (1); };
-        load.onClick = [this]
+        load.setComponentID ("load"); load.onClick = [this]
         {
-            fc = std::make_unique<FileChooser> ("Sample laden", File::getSpecialLocation (File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.flac;*.mp3");
-            fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& c) { if (c.getResult().existsAsFile() && ! pr.loadSample (c.getResult())) AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Osmia", "Diese Datei konnte nicht gelesen werden."); });
+            if (page > pgOsc3) return; const int m = view.mode (page); if (m == mParticle || m == mResonator) { askSamples (false); return; }
+            PopupMenu q; q.addItem ("Wavetable oder Einzelwelle laden", [this] { askTable (false); }); q.addItem ("Aufnahme analysieren", [this] { askTable (true); }); q.showMenuAsync (PopupMenu::Options().withTargetComponent (load));
         };
+        addChildComponent (zmap);
         view.pick = [this] (int l) { pickLfo (l); };
         for (auto* c : std::initializer_list<Component*> { &preset, &store, &prev, &next, &load, &view, &kb }) addAndMakeVisible (c); addChildComponent (sounds); sounds.setBounds (16, top, W - 32, viewH + 57);
         kb.setAvailableRange (24, 108); kb.setKeyWidth ((float) (W - 32) / 50.0f); kb.setScrollButtonsVisible (false); kb.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffc3cfde)); kb.setColour (MidiKeyboardComponent::blackNoteColourId, Colour (0xff0b0f16)); kb.setColour (MidiKeyboardComponent::keyDownOverlayColourId, modeCol[0].withAlpha (0.9f));
@@ -604,6 +651,28 @@ struct Panel : Component, Timer
         ktpl.setTitle ("Kernel-Vorlage"); { int i = 1; for (auto& t : ktemplates()) ktpl.addItem (t.name, i++); } ktpl.onChange = [this] { if (page <= pgOsc3 && ktpl.getSelectedId() > 0) setTemplate (page, ktpl.getSelectedId() - 1); }; addChildComponent (ktpl);
         setSize (W, H); load.setBounds (W - 144, 9, 128, 32); prev.setBounds (276, 411, 34, 32); preset.setBounds (316, 411, 330, 32); next.setBounds (652, 411, 34, 32); store.setBounds (698, 411, 110, 32); kb.setBounds (16, 788, W - 32, 50);
         buildPanel(); setPage (0); timerCallback(); startTimerHz (30);
+    }
+
+    //--- Eigenes Material
+    static String kinds() { return "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg"; }
+    void tell (const String& t) { if (t.isNotEmpty()) AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Osmia", t); }
+    void ask (const String& title, bool many, std::function<void (const Array<File>&)> f)
+    {
+        fc = std::make_unique<FileChooser> (title, lastDir.isDirectory() ? lastDir : File::getSpecialLocation (File::userMusicDirectory), kinds());
+        fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles | (many ? FileBrowserComponent::canSelectMultipleItems : 0), [sp = SafePointer<Panel> (this), f] (const FileChooser& c) { if (sp == nullptr) return; Array<File> q; for (auto& x : c.getResults()) if (x.existsAsFile()) q.add (x); if (! q.isEmpty()) { sp->lastDir = q[0].getParentDirectory(); f (q); } });
+    }
+    void askSamples (bool add) { ask (add ? u8 ("Samples hinzuf\xc3\xbcgen") : String ("Samples laden"), true, [this, o = page, add] (const Array<File>& q) { takeSamples (o, q, add); }); }
+    void askTable (bool analyse) { ask (analyse ? "Aufnahme analysieren" : "Wavetable laden", false, [this, o = page, analyse] (const Array<File>& q) { tell (pr.importTable (o, q[0], analyse)); setPage (page); }); }
+    void takeSamples (int o, const Array<File>& q, bool add)
+    {
+        const auto before = pr.getSet (o); tell (pr.importSamples (o, q, add)); if (pr.getSet (o) == before) return;
+        if (view.mode (o) == mResonator) put (osc (o, oExc), 1); if (page == o) { sub = 2; setPage (page); }
+    }
+    bool isInterestedInFileDrag (const StringArray& f) override { if (page > pgOsc3 || view.mode (page) == mWaveform) return false; for (auto& x : f) if (File (x).hasFileExtension ("wav;aif;aiff;flac;mp3;ogg")) return true; return false; }
+    void filesDropped (const StringArray& f, int, int) override
+    {
+        Array<File> q; for (auto& x : f) if (File (x).hasFileExtension ("wav;aif;aiff;flac;mp3;ogg")) q.add (File (x)); if (q.isEmpty() || page > pgOsc3) return; const int m = view.mode (page);
+        if (m == mParticle || m == mResonator) takeSamples (page, q, sub == 2 && pr.getSet (page) != builtInSet()); else { tell (pr.importTable (page, q[0], false)); setPage (page); }
     }
 
     //--- Bedienfeld
@@ -634,7 +703,7 @@ struct Panel : Component, Timer
     void bindEnv() { const char* n[] = { "Attack", "Decay", "Sustain", "Release", "Velocity", "Amount" }; for (int r = 0; r < 2; ++r) { const int e = r ? envB[pair] : envA[pair]; for (int j = 0; j < 6 - r; ++j) kEnv[r][j]->bind (env (e, j), n[j], envCol[e]); } }
     void pickLfo (int l) { view.lfoSel = l; lfoPick->s.setValue (l + 1, dontSendNotification); if (kLfo[1]) { kLfo[1]->bind (osmia::lfo (l, 1), "Speed", envCol[l]); kLfo[2]->bind (osmia::lfo (l, 2), "Amount", envCol[l]); } if (page == pgLfo) MessageManager::callAsync ([sp = SafePointer<Panel> (this)] { if (sp && sp->page == pgLfo) sp->setPage (pgLfo); }); repaint(); }
     String mname (int o, int j) { const int m = view.mode (o); if (m != mKernel) return macroName (m, j); const auto K = pr.getPatch (o); return String (kmacroName (K.data(), j)); }
-    std::function<String()> mtext (int o, int j) { return [this, o, j] { return String (macroText (view.mode (o), j, view.get (osc (o, oM0 + j)))); }; }
+    std::function<String()> mtext (int o, int j) { return [this, o, j] { const int m = view.mode (o); const bool alt = (m == mWavetable && j == 4 && (int) view.get (osc (o, oTrvM)) == 5) || (m == mParticle && j == 3 && view.get (osc (o, oPitM)) > 2.5f); return String (macroText (m, j, view.get (osc (o, oM0 + j)), alt)); }; }
     void bindOsc (int o)
     {
         const int m = shown[o] = view.mode (o); const auto c = modeCol[m]; kOsc[o][0]->bind (osc (o, oSemi), "Semitone", c); kOsc[o][1]->bind (osc (o, oFine), "Fine Pitch", c);
@@ -655,7 +724,8 @@ struct Panel : Component, Timer
     void setPage (int p)
     {
         page = p; knobs.clear(); cells.clear(); rows.clear(); tabs.clear(); for (int i = 0; i < 8; ++i) nav[i]->setToggleState (i == p, dontSendNotification);
-        const bool ker = p <= pgOsc3 && view.mode (p) == mKernel, deep = ker && ktab > 0, two = p == pgFilter || p == pgEnv || ker; view.page = p; view.setVisible (p != pgMatrix && p != pgSounds && ! deep); kpage.setVisible (deep); ktpl.setVisible (ker);  sounds.setVisible (p == pgSounds); preset.setToggleState (p == pgSounds, dontSendNotification); if (p == pgSounds) { repaint(); return; } view.setBounds (16 + side, top + 4 + (two ? 32 : 0), W - 2 * (16 + side), viewH - (two ? 32 : 0)); auto& L = pr.live(); const int low = top + viewH + 8;
+        const bool ker = p <= pgOsc3 && view.mode (p) == mKernel, deep = ker && ktab > 0, two = p == pgFilter || p == pgEnv || ker; view.page = p; view.setVisible (p != pgMatrix && p != pgSounds && ! deep); kpage.setVisible (deep); ktpl.setVisible (ker);  sounds.setVisible (p == pgSounds); const int om = p <= pgOsc3 ? view.mode (p) : -1; if (om != mParticle && om != mResonator) sub = jmin (sub, 1); if (om == mResonator) sub = jmin (sub, 2);
+        load.setButtonText (om == mParticle || om == mResonator ? "Samples laden" : "Wavetable laden"); load.setEnabled (om >= 0 && om != mWaveform); load.setAlpha (load.isEnabled() ? 1.0f : 0.35f); zmap.setVisible (false); preset.setToggleState (p == pgSounds, dontSendNotification); if (p == pgSounds) { repaint(); return; } view.setBounds (16 + side, top + 4 + (two ? 32 : 0), W - 2 * (16 + side), viewH - (two ? 32 : 0)); auto& L = pr.live(); const int low = top + viewH + 8;
         if (p <= pgOsc3)
         {
             const int m = view.mode (p); const auto c = modeCol[m];
@@ -666,7 +736,15 @@ struct Panel : Component, Timer
             }
             for (int j = 0; j < kMacros; ++j) knob (j, osc (p, oM0 + j), mname (p, j), c, [&L, p, j] { return L.on ? L.macro[p][j].load() : -1.0f; })->text = mtext (p, j);
             knob (5, osc (p, oLevel), "Level", c); std::vector<std::pair<int, String>> v;
-            if (m == mWavetable || m == mParticle || m == mResonator) for (int i = 0; i < 2; ++i) { auto* q = tabs.add (new TextButton (i ? "Timbre" : "Klang")); q->setComponentID ("sub" + String (i)); q->setColour (TextButton::buttonOnColourId, c); q->setToggleState (sub == i, dontSendNotification); q->onClick = [this, i] { MessageManager::callAsync ([sp = SafePointer<Panel> (this), i] { if (sp) { sp->sub = i; sp->setPage (sp->page); } }); }; addAndMakeVisible (q); q->setBounds (176 + i * 80, top + viewH - 24, 76, 23); }
+            if (m == mWavetable || m == mParticle || m == mResonator) for (int i = 0; i < (m == mWavetable ? 2 : m == mResonator ? 3 : 4); ++i) { const char* tn[] = { "Klang", "Timbre", "Samples", "Pitch Map" }; auto* q = tabs.add (new TextButton (tn[i])); q->setComponentID ("sub" + String (i)); q->setColour (TextButton::buttonOnColourId, c); q->setToggleState (sub == i, dontSendNotification); q->onClick = [this, i] { MessageManager::callAsync ([sp = SafePointer<Panel> (this), i] { if (sp) { sp->sub = i; sp->setPage (sp->page); } }); }; addAndMakeVisible (q); q->setBounds (176 + i * 80, top + viewH - 24, 76, 23); }
+            if (sub == 2 && (m == mParticle || m == mResonator))
+            {
+                view.setVisible (false); zmap.setBounds (view.getBounds()); zmap.sync (p); zmap.setVisible (true); for (auto* q : tabs) q->toFront (false); const bool own = pr.getSet (p) != builtInSet();
+                const String n[] = { "Laden", u8 ("Hinzuf\xc3\xbcgen"), "Verteilen", "Zone entfernen", "Internes Sample" }; std::function<void()> f[] = { [this] { askSamples (false); }, [this] { askSamples (true); }, [this] { spreadZones (zmap.z); zmap.sel = 0; zmap.commit(); }, [this] { zmap.remove(); }, [this] { pr.setSet (page, builtInSet()); pr.kernelEdited(); } };
+                for (int i = 0; i < 5; ++i) { auto* q = tabs.add (new TextButton (n[i])); q->setComponentID ("zone" + String (i)); q->setEnabled (i == 0 || own); q->setAlpha (i == 0 || own ? 1.0f : 0.35f); q->onClick = [this, h = f[i]] { MessageManager::callAsync ([sp = SafePointer<Panel> (this), h] { if (sp) { h(); if (sp->page <= pgOsc3) sp->setPage (sp->page); } }); }; addAndMakeVisible (q); q->setBounds (W / 2 - 390 + i * 157, top + viewH + 8, 152, 29); }
+                repaint(); return;
+            }
+            if (sub == 3 && m == mParticle) { for (int k = 0; k < 6; ++k) v.push_back ({ osc (p, oMap + k), "Halbton " + String (k + 1) }); v.push_back ({ osc (p, oPitM), "Pitch Mode" }); cellRow (v, c); repaint(); return; }
             if (sub == 1 && m != mWaveform && m != mKernel)
             {
                 if (m == mWavetable) v = { { osc (p, oBril), "Brilliance" }, { osc (p, oKtrk), "Keytrack" }, { osc (p, oPhase), "Phase" }, { osc (p, oFx), "FX Typ" }, { osc (p, oTrvM), "Travel Mode" }, { osc (p, oWrap), "Tabellenende" }, { osc (p, oStep), "Wellen" }, { osc (p, oQual), "Mode" } };
@@ -676,7 +754,8 @@ struct Panel : Component, Timer
             }
             if (m == mWaveform) { for (int k = 0; k < 4; ++k) v.push_back ({ osc (p, oSt1 + k), "Semitone " + String (k + 1) }); v.push_back ({ osc (p, oRst), "Phase" }); }
             if (m == mWavetable) { v.push_back ({ osc (p, oTable), "Wavetable" }); v.push_back ({ osc (p, oWarp), "Bend" }); }
-            if (m == mParticle) { v.push_back ({ pRoot, "Sample-Grundton" }); v.push_back ({ osc (p, oWarp), "Jitter" }); }
+            if (m == mParticle) v.push_back ({ osc (p, oWarp), "Jitter" });
+            if (m == mResonator) { v.push_back ({ osc (p, oExc), "Anreger" }); v.push_back ({ osc (p, oDcy), "Repeat Decay" }); }
             if (m == mWavetable || m == mKernel) { v.push_back ({ osc (p, oUnison), "Unison" }); v.push_back ({ osc (p, oDetune), "Unison Detune" }); }
             v.push_back ({ osc (p, oSpread), "Stereo" }); v.push_back ({ osc (p, oPan), "Pan" }); v.push_back ({ osc (p, oDest), "Ziel" }); cellRow (v, c);
         }
@@ -705,6 +784,7 @@ struct Panel : Component, Timer
     {
         for (int o = 0; o < kOscs; ++o) if (view.mode (o) != shown[o]) { bindOsc (o); if (page == o) setPage (page); }
         if (const auto v = pr.setCount.load(); v != kseen) { kseen = v; for (int o = 0; o < kOscs; ++o) if (view.mode (o) == mKernel) { bindOsc (o); if (page == o) setPage (page); } }
+        if (const auto v = pr.assets.load(); v != aseen) { aseen = v; if (zmap.isVisible() && zmap.part == 0 && zmap.seen != v) setPage (page); } if (zmap.isVisible()) zmap.repaint();
         if (const auto n = sounds.current(); preset.getButtonText() != n) { preset.setButtonText (n); sounds.grid.repaint(); }
         linkB.setButtonText (String (def (pLink).choices[(size_t) view.get (pLink)]));
         view.repaint(); repaint (16, 404, W - 32, 46); for (auto* k : knobs) if (k->live) k->s.repaint();
