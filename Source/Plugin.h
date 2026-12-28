@@ -35,6 +35,14 @@ public:
     void setSample (std::shared_ptr<const osmia::Sample>);
     std::shared_ptr<const osmia::Sample> getSample() const { return sample; }
 
+    // Kernel-Oszillatoren: 247 Werte je Oszillator, ausserhalb der Host-Parameter (automatisierbar sind die fuenf Makros)
+    float kget (int o, int i) const { return kernel[(size_t) o][(size_t) i].load (std::memory_order_relaxed); }
+    void kset (int o, int i, float v) { kernel[(size_t) o][(size_t) i].store (v, std::memory_order_relaxed); kver.fetch_add (1, std::memory_order_release); }
+    void setPatch (int o, const osmia::KPatch&);
+    osmia::KPatch getPatch (int o) const { osmia::KPatch p; for (int i = 0; i < osmia::kPatch; ++i) p[(size_t) i] = kget (o, i); return p; }
+    void kernelEdited() { updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); }
+    std::atomic<juce::uint32> kver { 1 }, setCount { 0 };      // setCount: ganze Vorlage oder neuer Klang, die Oberflaeche baut sich neu auf
+
     juce::AudioProcessorValueTreeState state;
     juce::MidiKeyboardState keys;
     std::atomic<int> voices { 0 };
@@ -43,6 +51,9 @@ public:
 
 private:
     void apply (const std::map<juce::String, float>&);
+    std::array<std::array<std::atomic<float>, osmia::kPatch>, osmia::kOscs> kernel; juce::uint32 kseen = 0;
+    juce::ValueTree kernelTree() const;
+    void readKernel (const juce::ValueTree&);
     juce::ValueTree sampleTree() const;
     void readSample (const juce::ValueTree&);
     void midi (const juce::MidiMessage&);

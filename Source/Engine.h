@@ -55,19 +55,18 @@ inline const Names& driveNames()  { static Names n { "PNP", "Tube", "PickUp", "D
 inline const char* macroName (int mode, int m)
 {
     static const char* n[5][kMacros] = { { "Position", "Spectrum", "FX", "Noisy", "Travel" }, { "Shape", "Count", "Warp", "Detune", "Sync" }, { "Position", "Count", "Length", "Spread", "Travel" },
-                                         { "Timbre", "Repeats", "Exciter", "Spread", "Q" }, { "Timbre", "Ratio", "Feedback", "Depth 2", "Ratio 2" } };
+                                         { "Timbre", "Repeats", "Exciter", "Spread", "Q" }, { "Timbre", "Ratio", "Feedback", "Attack", "Decay" } };
     return n[mode][m];
 }
 inline float macroDefault (int mode, int m)
 {
-    static const float d[5][kMacros] = { { 0, .5f, 0, 0, .5f }, { 0, 0, .5f, 0, 0 }, { 0, 1, 0, .1f, .5f }, { .5f, 0, 0, .5f, .68f }, { .3f, .1f, 0, 0, .1f } };   // nach Handbuch OS 3
+    static const float d[5][kMacros] = { { 0, .5f, 0, 0, .5f }, { 0, 0, .5f, 0, 0 }, { 0, 1, 0, .1f, .5f }, { .5f, 0, 0, .5f, .68f }, { .15f, 0, 0, 0, .35f } };   // nach Handbuch OS 3
     return d[mode][m];
 }
 inline float stereoDefault (int mode) { return mode == mParticle || mode == mResonator ? 0.5f : 0.0f; }
 inline float jitterDefault (int mode) { return mode == mParticle ? 0.3f : 0.0f; }
 inline const Names& shapeNames() { static Names n { "Sawtooth", "Sine", "Triangle", "Square", "Pink Noise", "White Noise", "Pings", "Geiger" }; return n; }
 inline int shapeOf (float x) { return std::clamp ((int) (x * 7.999f), 0, 7); }
-inline float fmRatio (float x) { static const float R[12] = { 0.5f, 1, 1.5f, 2, 3, 3.5f, 4, 5, 6, 7, 9, 11 }; return R[std::clamp ((int) (x * 11.99f), 0, 11)]; }
 inline float syncRatio (float x) { return 1 + 7 * x; }      // gemessen: linear von 1 bis 8
 inline float detuneCents (float x) { return x * x * 100; }
 inline float travelSpeed (float x) { const float v = 2 * x - 1; return std::abs (v) < 0.02f ? 0 : v * std::abs (v) * 2; }
@@ -83,7 +82,7 @@ inline std::string macroText (int mode, int m, float v)
             return m == 1 ? f ("%.1f x", 1 + 7 * v) : m == 2 ? pct (v) : m == 3 ? f ("%.1f ct", detuneCents (v)) : f ("%.2f x", syncRatio (v));
         case mParticle: return m == 0 ? pct (v) : m == 1 ? f ("%.1f x", 1 + 7 * v) : m == 2 ? f ("%.0f ms", 12 * std::pow (250.0 / 12, (double) v)) : m == 3 ? f ("%.0f ct", v * v * 1200) : bip (v);
         case mResonator: return m == 1 ? f ("%.0f x", 1 + (int) (15.99f * v)) : m == 3 ? bip (v) : pct (v);
-        default: return m == 1 || m == 4 ? f ("%.1f : 1", fmRatio (v)) : pct (v);
+        default: return pct (v);
     }
 }
 
@@ -241,6 +240,11 @@ private:
     }
 };
 inline float rd (const float* w, float ph) { float x = ph * Tables::size; int i = (int) x; return w[i] + (x - i) * (w[i + 1] - w[i]); }
+struct Rng { uint32_t s = 0x9e3779b9u; float next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (float) (int32_t) s * 4.6566129e-10f; } float uni() { return next() * 0.5f + 0.5f; } };
+} // namespace osmia
+#include "Kernel.h"
+namespace osmia
+{
 
 //==============================================================================
 struct Sample { std::vector<float> data; double rate = 48000; std::string name; };
@@ -264,7 +268,6 @@ inline std::shared_ptr<const Sample> builtInSample()
     return s;
 }
 
-struct Rng { uint32_t s = 0x9e3779b9u; float next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (float) (int32_t) s * 4.6566129e-10f; } float uni() { return next() * 0.5f + 0.5f; } };
 
 struct Env
 {
@@ -322,8 +325,8 @@ struct Svf
 //==============================================================================
 struct Osc
 {
-    static constexpr int kGrains = 16, kModes = 24;
-    std::array<float, kUni> ph {}, mp {}, mp2 {}, last {}, jit {};
+    static constexpr int kGrains = 16, kModes = 24; static constexpr float kKernGain = 1.17f;      // gegen den Saegezahn aus Messung 3 abgeglichen
+    std::array<float, kUni> ph {}, last {}, jit {}; Kernels ker;
     struct Grain { double pos = 0; float inc = 0, age = 0, dur = 0, l = 0, r = 0; bool on = false; };
     std::array<Grain, kGrains> gr {}; float spawn = 1;
     std::array<float, kModes> y1 {}, y2 {}; float exc = 0, repT = 0; int rep = 0; Rng hit;
@@ -332,7 +335,8 @@ struct Osc
 
     void start (Rng& r)
     {
-        for (size_t u = 0; u < kUni; ++u) { ph[u] = u ? r.uni() : 0; mp[u] = mp2[u] = last[u] = jit[u] = 0; }
+        for (size_t u = 0; u < kUni; ++u) { ph[u] = u ? r.uni() : 0; last[u] = jit[u] = 0; }
+        ker.start (r);
         for (auto& g : gr) g.on = false;
         spawn = 1; y1.fill (0); y2.fill (0); exc = 1; hit = Rng(); repT = 0; rep = 0; gL = gR = trav = 0; nz[0].reset(); nz[1].reset();
     }
@@ -354,7 +358,7 @@ struct Osc
     }
 
     // m = die fuenf Klangregler nach Modulation
-    void render (float* L, float* R, const float* p, const float* m, float level, float panPos, float hz, float sr, float rootHz, const Sample& smp, Rng& rng)
+    void render (float* L, float* R, const float* p, const float* m, float level, float panPos, float hz, float sr, float rootHz, const Sample& smp, Rng& rng, const float* K, float note, float vel, bool gate)
     {
         const float pan = (std::clamp (panPos, -1.0f, 1.0f) + 1) * 0.25f * kPi, tL = level * std::cos (pan) * 1.2f, tR = level * std::sin (pan) * 1.2f;
         if (tL + tR + gL + gR < 1e-5f) { gL = tL; gR = tR; return; }
@@ -364,6 +368,7 @@ struct Osc
             case mWaveform: waveform (bl, br, m, hz, sr, p[oSpread], rng); break;
             case mParticle: particles (bl, br, m, p[oWarp], hz, sr, rootHz, p[oSpread], smp, rng); break;
             case mResonator: resonator (bl, br, m, hz, sr, p[oSpread], rng); break;
+            case mKernel: { float a[kBlock] = {}, b[kBlock] = {}; ker.render (a, b, kBlock, K, m, hz, sr, (int) p[oUnison], detuneCents (p[oDetune]), p[oSpread], note, vel, gate, false, rng); for (int i = 0; i < kBlock; ++i) { bl[i] += a[i] * kKernGain; br[i] += b[i] * kKernGain; } break; }
             default:
             {
                 const int uni = (int) p[oUnison]; const float norm = 1.414f / std::sqrt ((float) uni);
@@ -371,7 +376,7 @@ struct Osc
                 {
                     const float x = uni > 1 ? 2.0f * (float) u / (float) (uni - 1) - 1 : 0, inc = std::min (0.45f, hz * std::exp2 (x * detuneCents (p[oDetune]) * 0.5f / 1200) / sr);
                     const float sp = (x * p[oSpread] + 1) * 0.25f * kPi, ul = std::cos (sp) * norm, ur = std::sin (sp) * norm; float o[kBlock];
-                    if ((int) p[oMode] == mWavetable) wavetable (o, (size_t) u, inc, (int) p[oTable], m, p[oWarp], sr, rng); else kernel (o, (size_t) u, inc, m);
+                    wavetable (o, (size_t) u, inc, (int) p[oTable], m, p[oWarp], sr, rng);
                     for (int i = 0; i < kBlock; ++i) { bl[i] += o[i] * ul; br[i] += o[i] * ur; }
                 }
             }
@@ -429,16 +434,6 @@ private:
             if (rng.uni() < rate * kBlock / sr) { png = 0.6f + 0.4f * rng.uni(); if (ping) last[0] = hz * (1 + std::floor (rng.uni() * 1.99f * (1 + 6 * warp))); }
             const float g = std::tan (kPi * std::clamp (last[0], 30.0f, 0.4f * sr) / sr), k = 0.09f - 0.07f * warp;
             for (int i = 0; i < kBlock; ++i) { const float n = rng.next() * png; png *= dec; const float y = ping ? nz[0].run (n, g, k, 2) * 7 : n * 1.6f; l[i] += y; r[i] += y; }
-        }
-    }
-    void kernel (float* o, size_t u, float inc, const float* m)
-    {
-        const float r = fmRatio (m[1]), r2 = fmRatio (m[4]), room = std::max (0.0f, 0.45f / inc - 1), idx = std::min (m[0] * m[0] * 9, room / r), id2 = std::min (m[3] * m[3] * 5, room / r2);   // Seitenbaender unter der halben Samplerate halten
-        for (int i = 0; i < kBlock; ++i)
-        {
-            const float m2 = std::sin (kTwoPi * mp2[u]), m1 = std::sin (kTwoPi * mp[u] + m[2] * 1.6f * last[u] + id2 * m2);
-            last[u] = 0.5f * (last[u] + m1); o[i] = std::sin (kTwoPi * ph[u] + idx * m1) * 0.7f;
-            ph[u] += inc; mp[u] += inc * r; mp2[u] += inc * r2; ph[u] -= std::floor (ph[u]); mp[u] -= std::floor (mp[u]); mp2[u] -= std::floor (mp2[u]);
         }
     }
     void particles (float* l, float* r, const float* m, float jitter, float hz, float sr, float root, float spread, const Sample& s, Rng& rng)
@@ -602,11 +597,11 @@ class Engine
 {
 public:
     Live live;
-    float p[kParams];
+    float p[kParams]; KPatch kp[kOscs];
     float bend = 0, wheel = 0, touch = 0;
     std::shared_ptr<const Sample> sample = builtInSample();
 
-    Engine() { for (int i = 0; i < kParams; ++i) p[i] = defs()[(size_t) i].def; Tables::get(); for (size_t i = 0; i < kVoices; ++i) { v[i].rng.s += (uint32_t) i * 77777u; for (auto& o : v[i].osc) o.var = v[i].rng.next(); } }
+    Engine() { for (auto& k : kp) k = templatePatch (1); for (int i = 0; i < kParams; ++i) p[i] = defs()[(size_t) i].def; Tables::get(); for (size_t i = 0; i < kVoices; ++i) { v[i].rng.s += (uint32_t) i * 77777u; for (auto& o : v[i].osc) o.var = v[i].rng.next(); } }
 
     void prepare (double rate)
     {
@@ -689,7 +684,7 @@ private:
             if (show) for (int j = 0; j < kMacros; ++j) live.macro[o][j].store (mac[j], std::memory_order_relaxed);
             const float lev = cl01 (q[oLevel] + m[xLevel]);
             const int dest = (int) q[oDest], b = dest == 0 ? (route == 2 ? 3 : route) : dest - 1;
-            os.render (tone[o][0], tone[o][1], q, mac, lev * lev, q[oPan] + m[xPan], hz (base + q[oSemi] + q[oFine] * 0.01f + semis (m[xPitch]) + os.var * p[pPitchVar] * 0.3f), sr, root, *sample, x.rng);
+            os.render (tone[o][0], tone[o][1], q, mac, lev * lev, q[oPan] + m[xPan], hz (base + q[oSemi] + q[oFine] * 0.01f + semis (m[xPitch]) + os.var * p[pPitchVar] * 0.3f), sr, root, *sample, x.rng, kp[o].data(), x.pitch, x.vel, ! x.e[0].gone);
             const float rg = o == 0 ? 0 : p[o == 1 ? pRing12 : pRing13] * 1.6f;
             for (int c = 0; c < 2; ++c) for (int i = 0; i < kBlock; ++i) bus[b][c][i] += tone[o][c][i] + rg * tone[0][c][i] * tone[o][c][i];
         }

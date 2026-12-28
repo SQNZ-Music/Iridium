@@ -1,4 +1,4 @@
-# Osmia 0.7.1
+# Osmia 0.8
 
 Software-Synthesizer als VST3, AU und eigenständige App. Aufbau und Verhalten orientieren sich am Waldorf Iridium. Die Kennlinien stammen aus eigenen Messungen am Gerät, Code, Wavetables, Presets und Gestaltung sind selbst gemacht.
 
@@ -26,9 +26,11 @@ cd ~/Iridium && git pull && git submodule update --init && make plugin-mac && ba
 - Dual Filter mit 18 Typen und 8 Link-Modi, Digital Former, Ringmodulation
 - 6 Hüllkurven, 6 LFOs, Matrix mit 40 Slots
 - Chorus, Delay, Hall
-- 16 Stimmen, 139 Klänge in 11 Gruppen, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples für Particle
+- 16 Stimmen, 154 Klänge in 11 Gruppen, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples für Particle
 
-Noch offen: voller Kernel-Aufbau mit 6 Kernels, weitere Oszillator-Parameter (Wavetable: Brilliance, Keytrack, Phase, Modi; Waveform: Semitone 1 bis 4, Phase; Resonator: Timbre-Modi; Particle: normale Sample-Wiedergabe), Filtermodelle, Komplex-Modulator, weitere Effekte, Arpeggiator, Sequencer, Layer.
+Kernel-Oszillator mit sechs frei verschaltbaren Kernels, eigenen Hüllkurven, 5 Modulationsarten, 12 Vorlagen und fünf Makros.
+
+Noch offen: weitere Oszillator-Parameter (Wavetable: Brilliance, Keytrack, Phase, Modi; Waveform: Semitone 1 bis 4, Phase; Resonator: Timbre-Modi; Particle: normale Sample-Wiedergabe), Filtermodelle, Komplex-Modulator, weitere Effekte, Arpeggiator, Sequencer, Layer.
 
 ## Ordner
 

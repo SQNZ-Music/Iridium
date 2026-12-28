@@ -67,3 +67,19 @@ Alle Kernels sind Sinus, K1 moduliert K2 oder wird direkt ausgegeben. Das Modula
 | 5 Ratio | Welcher Reglerwert ergibt welches Tonhöhenverhältnis? |
 | 6 und 7 Attack, Decay | Zeiten und Form der Kernel-Hüllkurve |
 | 8 bis 10 True FM, Ring, AM | Wirkung der übrigen Modulationsarten |
+
+**Ergebnis**
+
+| Größe | Gesetz |
+|---|---|
+| Phase FM | Hub = 4π · Pegel des Modulators |
+| Level Scale | Linear: x · Quad: x⁴ · dB: 72 dB Umfang, also 10^(−3,6·(1 − x)) |
+| Feedback | Hub 4π · Wert, gemittelt über die letzten zwei Abtastwerte |
+| Ratio | Parameter 0,01 je ganze Zahl (0,02 = 3:1); Makro auf Pitch mit 100 % = 48 Halbtöne |
+| True FM | Frequenzhub 88,2 kHz · Pegel |
+| Ring | Träger · Modulator |
+| AM | Träger · (1 + Modulator) |
+| Attack | 10 s · x², gekrümmt mit Ziel 1,05 |
+| Decay | 9,55 s · x², linear; ganz aufgedreht hält der Pegel |
+
+Osmia 0.8 trifft FM, Ring und AM auf 0,1 dB. Starkes Feedback und True FM werden rauschartig, dort ist nur der Charakter vergleichbar. Nicht gemessen: Kernel-Wellen außer Sinus, WT Pos, Low und High Bias, Release, Position der Velocity. Nachrechnen: `Skripte/mess4.cpp` und `Skripte/cmp4.py`.

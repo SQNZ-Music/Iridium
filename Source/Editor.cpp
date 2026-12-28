@@ -66,7 +66,7 @@ struct Knob : Component
         a = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (p.state, def (id).id, s); s.setDoubleClickReturnValue (true, def (id).def); s.onValueChange = [this] { repaint(); }; addAndMakeVisible (s);
     }
     ~Knob() override { s.setLookAndFeel (nullptr); }
-    void resized() override { s.setBounds (getWidth() / 2 - 33, 47, 66, 66); }
+    void resized() override { const int d = getHeight() < 110 ? 56 : 66; s.setBounds ((getWidth() - d) / 2, getHeight() - d, d, d); }
     void paint (Graphics& g) override
     {
         const int w = getWidth(); g.setColour (cream); g.setFont (font (15, true)); g.drawText (name, 0, 0, w, 20, Justification::centredLeft);
@@ -182,14 +182,31 @@ struct View : Component
         glow (g, p, Colour (0xffff4a2e), 2.4f);
         g.setColour (cream); g.setFont (font (17)); g.drawText (String (def (osc (o, oTable)).choices[(size_t) t]), r.withHeight (22), Justification::centred);
     }
+    // Verschaltung: Traeger unten am Ausgang, Modulatoren darueber
+    static void algorithm (Graphics& g, const KPatch& K, Rectangle<float> r, Colour c, int sel = -1)
+    {
+        auto on = [&] (int k) { return K[(size_t) kern (k, kOn)] > 0.5f; }; auto src = [&] (int k, int j) { const int q = (int) K[(size_t) kern (k, kSrc1 + j)] - 1; return q >= 0 && on (q) ? q : -1; };
+        int lvl[kKern] = {}; for (int it = 0; it < kKern; ++it) for (int k = 0; k < kKern; ++k) if (on (k)) for (int j = 0; j < 3; ++j) if (const int q = src (k, j); q >= 0 && q != k) lvl[q] = jmin (5, jmax (lvl[q], lvl[k] + 1));
+        int top = 0; for (int k = 0; k < kKern; ++k) if (on (k)) top = jmax (top, lvl[k]);
+        const float w = r.getWidth() / kKern, h = jmin (44.0f, (r.getHeight() - 14) / (float) (top + 1)), bh = jmin (24.0f, h * 0.68f); auto at = [&] (int k) { return Point<float> (r.getX() + ((float) k + 0.5f) * w, r.getBottom() - 14 - ((float) lvl[k] + 0.5f) * h); };
+        g.setColour (dim); g.fillRect (r.getX(), r.getBottom() - 8, r.getWidth(), 1.5f);
+        for (int k = 0; k < kKern; ++k) if (on (k))
+        {
+            const auto p = at (k); if (K[(size_t) kern (k, kOut)] > 0.5f) { g.setColour (cream); g.drawLine (p.x, p.y, p.x, r.getBottom() - 8, 1.6f); }
+            for (int j = 0; j < 3; ++j) if (const int q = src (k, j); q >= 0) { const auto a = at (q); if (q == k || lvl[q] <= lvl[k]) { Path l; l.startNewSubPath (a.x, a.y - bh / 2); l.cubicTo (a.x + 4, a.y - bh, p.x + w * 0.45f, p.y - bh, p.x + w * 0.3f, p.y); g.setColour (c.withAlpha (0.6f)); g.strokePath (l, PathStrokeType (1.4f)); } else { g.setColour (c); g.drawArrow ({ a.x, a.y + bh / 2, p.x, p.y - bh / 2 }, 1.4f, 6, 6); } }
+            if (K[(size_t) kern (k, kFb)] > 0.001f) { g.setColour (c); g.drawEllipse (p.x + w * 0.24f, p.y - bh * 0.75f, 11, 11, 1.3f); }
+        }
+        for (int k = 0; k < kKern; ++k) if (on (k) || k == sel) { const auto b = Rectangle<float> (jmin (46.0f, w * 0.7f), bh).withCentre (at (k)); g.setColour (k == sel ? cream : cell.brighter (0.1f)); g.fillRoundedRectangle (b, 4); g.setColour (c.withAlpha (on (k) ? 1.0f : 0.4f)); g.drawRoundedRectangle (b, 4, 1.4f); g.setColour (k == sel ? black : cream); g.setFont (font (14, true)); g.drawText ("K" + String (k + 1), b, Justification::centred); }
+    }
     void kernel (Graphics& g, int o, Rectangle<float> r, Colour c)
     {
-        const float rt = fmRatio (macro (o, 1)), r2 = fmRatio (macro (o, 4)), ix = macro (o, 0) * macro (o, 0) * 9, i2 = macro (o, 3) * macro (o, 3) * 5, fb = macro (o, 2) * 1.6f;
-        std::array<float, 1024> w; float last = 0; for (int i = 0; i < 1024; ++i) { const float q = 4.0f * (float) i / 1024, m = std::sin (kTwoPi * q * rt + fb * last + i2 * std::sin (kTwoPi * q * r2)); last = 0.5f * (last + m); w[(size_t) i] = std::sin (kTwoPi * q + ix * m); }
-        auto a = r.removeFromLeft (r.getWidth() * 0.55f), b = r.withTrimmedLeft (28); grid (g, a, 8, 4); Path p; curve (p, a, [&] (float x) { return 0.9f * w[(size_t) (x * 1023)]; }); area2 (g, p, a, a.getCentreY(), c);
-        dsp::FFT f (10); std::vector<float> d (2048); for (size_t i = 0; i < 1024; ++i) d[i] = w[i]; f.performFrequencyOnlyForwardTransform (d.data(), true);
-        grid (g, b, 8, 4); g.setColour (c); for (int k = 2; k < 128; k += 2) { const float h = jlimit (0.0f, 1.0f, 1 + Decibels::gainToDecibels (d[(size_t) k] / 512, -60.0f) / 60) * b.getHeight(); g.fillRect (b.getX() + b.getWidth() * (float) k / 128, b.getBottom() - h, 3.0f, h); }
-        g.setColour (dim); g.setFont (font (14)); g.drawText ("Welle", a.withHeight (20), Justification::topRight); g.drawText ("Spektrum", b.withHeight (20), Justification::topRight);
+        const auto K = pr.getPatch (o); float m[kMacros]; for (int j = 0; j < kMacros; ++j) m[j] = macro (o, j);
+        static Kernels sim; Rng rn; sim.start (rn); constexpr int N = 1024; const float hz = 130.8128f, sr = hz * 256; std::array<float, N> w {}, w2 {}; sim.render (w.data(), w2.data(), N, K.data(), m, hz, sr, 1, 0, 0, 60, 1, true, true, rn); w.fill (0); w2.fill (0); sim.render (w.data(), w2.data(), N, K.data(), m, hz, sr, 1, 0, 0, 60, 1, true, true, rn);
+        float pk = 0.05f; for (auto& x : w) pk = jmax (pk, std::abs (x));
+        auto al = r.removeFromLeft (r.getWidth() * 0.32f), a = r.removeFromLeft (r.getWidth() * 0.55f).withTrimmedLeft (24), b = r.withTrimmedLeft (24); algorithm (g, K, al.withTrimmedTop (22), c); grid (g, a, 8, 4); Path p; curve (p, a, [&] (float x) { return 0.9f * w[(size_t) (x * (N - 1))] / pk; }, 1); area2 (g, p, a, a.getCentreY(), c);
+        dsp::FFT f (10); std::vector<float> d (2 * N); for (size_t i = 0; i < N; ++i) d[i] = w[i] / pk * (0.5f - 0.5f * std::cos (kTwoPi * (float) i / N)); f.performFrequencyOnlyForwardTransform (d.data(), true);
+        grid (g, b, 8, 4); g.setColour (c); for (int k = 1; k < 256; ++k) { const float h = jlimit (0.0f, 1.0f, 1 + Decibels::gainToDecibels (d[(size_t) k] / 256, -60.0f) / 60) * b.getHeight(); g.fillRect (b.getX() + b.getWidth() * (float) k / 256, b.getBottom() - h, jmax (1.0f, b.getWidth() / 256), h); }
+        g.setColour (dim); g.setFont (font (14)); g.drawText ("Verschaltung", al.withHeight (20), Justification::topLeft); g.drawText ("Welle", a.withHeight (20), Justification::topRight); g.drawText ("Spektrum", b.withHeight (20), Justification::topRight);
     }
     void particle (Graphics& g, int o, Rectangle<float> r, Colour c)
     {
@@ -300,7 +317,7 @@ struct View : Component
         g.fillAll (black); auto r = area(); String hint;
         if (page <= pgOsc3)
         {
-            const int m = mode (page); const auto c = modeCol[m]; const char* h[] = { "Ziehen: hoch/runter Position, seitlich drehen", "Ziehen: seitlich Shape, hoch/runter Warp", "Ziehen: Position im Sample", "Ziehen: seitlich Spread, hoch/runter Timbre", "Ziehen: seitlich Timbre, hoch/runter Feedback" }; hint = h[m];
+            const int m = mode (page); const auto c = modeCol[m]; const char* h[] = { "Ziehen: hoch/runter Position, seitlich drehen", "Ziehen: seitlich Shape, hoch/runter Warp", "Ziehen: Position im Sample", "Ziehen: seitlich Spread, hoch/runter Timbre", "Ziehen: seitlich Timbre, hoch/runter Feedback" }; hint = h[m]; if (m == mKernel) { const auto K = pr.getPatch (page); hint = "Ziehen: seitlich " + String (kmacroName (K.data(), 0)) + ", hoch/runter " + String (kmacroName (K.data(), 2)); }
             if (m == mWavetable) wavetable (g, page, r, c); else if (m == mParticle) particle (g, page, r, c); else if (m == mResonator) resonator (g, page, r, c); else if (m == mKernel) kernel (g, page, r, c);
             else
             {
@@ -445,18 +462,86 @@ struct Sounds : Component
     }
     void paint (Graphics& g) override { g.setColour (dim); g.setFont (font (14, true)); g.drawText ("Eigenen Klang speichern", name.getX(), name.getY() - 24, 210, 20, Justification::left); g.setColour (cream); g.setFont (font (14)); g.drawText (note, save.getX(), save.getBottom() + 4, 210, 22, Justification::left); }
 };
+
+//==============================================================================
+// Tiefe Bearbeitung eines Kernel-Oszillators: tab 1-6 = Kernel, 7 = Makros
+struct KernelPage : Component
+{
+    // Ein Wert: Name links, Auswahl oder Balken rechts
+    struct Item : Component
+    {
+        KernelPage& o; int idx; String name; Slider s; std::unique_ptr<ComboBox> c; bool labelled;
+        Item (KernelPage& k, int i, String n, bool lab = true) : o (k), idx (i), name (n), labelled (lab)
+        {
+            const auto& d = kdefs()[(size_t) i]; const auto title = (o.tab <= kKern ? "Kernel " + String (o.tab) + " " : "Makro ") + n;
+            if (! d.choices.empty())
+            {
+                c = std::make_unique<ComboBox>(); c->setTitle (title);
+                if (i >= kMac0) { auto* m = c->getRootMenu(); m->addItem (1, "-"); for (int q = 0; q < kKern; ++q) { PopupMenu sub; for (int z = 0; z < kKD; ++z) sub.addItem (1 + kdest (q, z), String (d.choices[(size_t) kdest (q, z)])); m->addSubMenu ("Kernel " + String (q + 1), sub); } }
+                else { int q = 1; for (auto& t : d.choices) c->addItem (t, q++); }
+                c->setSelectedId (1 + (int) o.get (i), dontSendNotification); c->onChange = [this] { o.put (idx, (float) (c->getSelectedId() - 1)); o.changedChoice (idx); }; addAndMakeVisible (*c); return;
+            }
+            s.setSliderStyle (Slider::LinearBar); s.setTitle (title); s.setRange (d.lo, d.hi, d.step); if (i < kMac0 && i % kKP == kHz) s.setSkewFactorFromMidPoint (500); s.setColour (Slider::trackColourId, modeCol[4].withAlpha (0.45f)); s.setColour (Slider::backgroundColourId, cell); s.setColour (Slider::textBoxTextColourId, cream); s.setColour (Slider::textBoxOutlineColourId, edge);
+            const bool lfo = i < kMac0 && i % kKP == kHz && (int) o.get (i - kHz + kPitch) == krLfo; const float def = templatePatch ((int) o.get (kTpl))[(size_t) i];
+            s.textFromValueFunction = [this, lfo] (double v) { return lfo ? String (v / 200, 2) + " Hz" : String (ktext (idx, (float) v)); };
+            s.valueFromTextFunction = [this, lfo, pct = d.hi <= 1.0f] (const String& t) { const auto z = t.replaceCharacter (',', '.'); double v = z.getDoubleValue(); const int q = idx < kMac0 ? idx % kKP : -1; if (q == kAtt || q == kDec || q == kDec2 || q == kRel) return std::sqrt (jlimit (0.0, 1.0, (z.containsIgnoreCase ("ms") ? v / 1000 : v) / 10)); if (lfo) return v * 200; if (q == kHz && z.containsIgnoreCase ("k")) return v * 1000; return pct ? v / 100 : v; };
+            s.setDoubleClickReturnValue (true, def); s.setValue (o.get (i), dontSendNotification); s.updateText(); s.onValueChange = [this] { o.put (idx, (float) s.getValue()); }; s.onDragEnd = [this] { o.pr.kernelEdited(); }; addAndMakeVisible (s);
+        }
+        void resized() override { auto r = getLocalBounds(); if (labelled) r.removeFromLeft (92); if (c) c->setBounds (r); else s.setBounds (r); }
+        void paint (Graphics& g) override { if (! labelled) return; g.setColour (dim); g.setFont (font (14)); g.drawText (name, 0, 0, 88, getHeight(), Justification::centredLeft); }
+    };
+    OsmiaProcessor& pr; int osci = 0, tab = 1; OwnedArray<Item> items; Rectangle<int> algo, envl; std::function<void()> relabel;
+    KernelPage (OsmiaProcessor& p) : pr (p) {}
+    float get (int i) const { return pr.kget (osci, i); }
+    void put (int i, float v) { pr.kset (osci, i, v); repaint(); }
+    void changedChoice (int i)
+    {
+        if (i >= kMac0) { put (kTpl, 0); if (relabel) relabel(); }                        // eigene Makros: Namen kommen jetzt vom Ziel
+        else if (const int q = i % kKP; q == kPitch || q == kType) MessageManager::callAsync ([sp = SafePointer<KernelPage> (this)] { if (sp) sp->build (sp->osci, sp->tab); });
+        pr.kernelEdited();
+    }
+    void add (int idx, String n, Rectangle<int> r, bool lab = true) { auto* q = items.add (new Item (*this, idx, n, lab)); addAndMakeVisible (q); q->setBounds (r); }
+    void build (int o, int t)
+    {
+        items.clear(); osci = o; tab = t; algo = envl = {}; const auto r = getLocalBounds().reduced (14, 6);
+        if (t <= kKern)
+        {
+            const int k = t - 1, w = (r.getWidth() - 3 * 24) / 4, h = jmin (31, (r.getHeight() - 24) / 9); auto cell_ = [&] (int col, int row) { return Rectangle<int> (r.getX() + col * (w + 24), r.getY() + 24 + row * h, w, h - 5); }; int row = 0; auto put_ = [&] (int col, int p, String n = {}) { add (kern (k, p), n.isEmpty() ? String (kdefs()[(size_t) kern (k, p)].name) : n, cell_ (col, row++)); };
+            const int type = (int) get (kern (k, kType)), pm = (int) get (kern (k, kPitch));
+            put_ (0, kOn); put_ (0, kType); put_ (0, kPitch); if (pm <= krRatioOffs) put_ (0, kRat); else put_ (0, pm == krSemi ? kSemi : kHz); put_ (0, kDet); if (pm == krRatioOffs || pm == krSemi) put_ (0, kOffs); put_ (0, kPhase); if (type == ktTable) put_ (0, kWt); if (type == ktTable || type == ktReso) put_ (0, kWtPos);
+            row = 4; algo = cell_ (1, 0).getUnion (cell_ (1, 3)); put_ (1, kSrc1); put_ (1, kSrc2); put_ (1, kSrc3); put_ (1, kMod); put_ (1, kFb);
+            row = 3; envl = cell_ (2, 0).getUnion (cell_ (2, 2)); put_ (2, kAtt); put_ (2, kDec); put_ (2, kLev1); put_ (2, kDec2); put_ (2, kSus); put_ (2, kRel);
+            row = 0; put_ (3, kOut); put_ (3, kPan); put_ (3, kLev); put_ (3, kScale); put_ (3, kVelo); put_ (3, kLoSplit); put_ (3, kLoBias); put_ (3, kHiSplit); put_ (3, kHiBias);
+        }
+        else
+        {
+            const int w = (r.getWidth() - 4 * 18) / kMacros, h = 40; for (int m = 0; m < kMacros; ++m) for (int d = 0; d < kMacDest; ++d) { auto c = Rectangle<int> (r.getX() + m * (w + 18), r.getY() + 34 + d * h, w, 27); add (kmac (m, d, 0), "Regler " + String (m + 1) + " Ziel " + String (d + 1), c.removeFromLeft (w * 56 / 100), false); c.removeFromLeft (6); add (kmac (m, d, 1), "Regler " + String (m + 1) + " Menge " + String (d + 1), c, false); }
+        }
+        repaint();
+    }
+    void paint (Graphics& g) override
+    {
+        g.fillAll (black); const auto r = getLocalBounds().reduced (14, 6); const auto K = pr.getPatch (osci); g.setFont (font (15, true));
+        if (tab > kKern) { const int w = (r.getWidth() - 4 * 18) / kMacros; for (int m = 0; m < kMacros; ++m) { g.setColour (modeCol[4]); g.drawText (String (kmacroName (K.data(), m)), r.getX() + m * (w + 18), r.getY(), w, 24, Justification::centredLeft); } return; }
+        const int w = (r.getWidth() - 3 * 24) / 4; const char* n[] = { "Welle", "Modulation", "H\xc3\xbcllkurve", "Pegel" }; g.setColour (cream); for (int i = 0; i < 4; ++i) g.drawText (u8 (n[i]), r.getX() + i * (w + 24), r.getY() - 2, w, 22, Justification::centredLeft);
+        View::algorithm (g, K, algo.toFloat().reduced (4, 2), modeCol[4], tab - 1);
+        // Huellkurve mit verzerrter Zeitachse, damit kurze und lange Zeiten sichtbar bleiben
+        const int k = tab - 1; auto e = envl.toFloat().reduced (1, 4); auto v = [&] (int p) { return K[(size_t) kern (k, p)]; }; const float A = 0.04f + v (kAtt), D = 0.04f + v (kDec), D2 = 0.04f + v (kDec2), H = 0.25f, Rl = 0.04f + v (kRel), sum = jmax (2.2f, A + D + D2 + H + Rl); float x = e.getX(); auto X = [&] (float t) { return x += e.getWidth() * t / sum; }; auto Y = [&] (float q) { return e.getBottom() - q * e.getHeight(); };
+        Path p; p.startNewSubPath (x, Y (0)); const float x0 = x, x1 = X (A); p.quadraticTo (x0 + (x1 - x0) * 0.3f, Y (0.85f), x1, Y (1)); p.lineTo (X (D), Y (v (kLev1))); p.lineTo (X (D2), Y (v (kSus))); p.lineTo (X (H), Y (v (kSus))); p.lineTo (X (Rl), Y (0)); View::grid (g, e, 6, 2); View::glow (g, p, modeCol[4], 1.8f);
+    }
+};
 } // namespace
 
 //==============================================================================
 struct Panel : Component, Timer
 {
-    OsmiaProcessor& pr; View view; OwnedArray<TextButton> nav, tabs, modes; OwnedArray<Knob> knobs; OwnedArray<Cell> cells; OwnedArray<Row> rows; Sounds sounds; TextButton preset, store { "Speichern" }, prev { "<" }, next { ">" }, load { "Sample laden" }, envSelect { "Select" }, routing { "Routing" }, linkB { "Link" };
+    OsmiaProcessor& pr; View view; OwnedArray<TextButton> nav, tabs, modes; OwnedArray<Knob> knobs; OwnedArray<Cell> cells; OwnedArray<Row> rows; Sounds sounds; KernelPage kpage; ComboBox ktpl; int ktab = 0; TextButton preset, store { "Speichern" }, prev { "<" }, next { ">" }, load { "Sample laden" }, envSelect { "Select" }, routing { "Routing" }, linkB { "Link" };
     OwnedArray<PKnob> pk; PKnob *kOsc[kOscs][7] {}, *kLev[kOscs] {}, *kFil[6] {}, *kEnv[2][6] {}, *kDf[3] {}, *kLfo[3] {}, *kMaster = nullptr;
-    std::unique_ptr<FileChooser> fc; MidiKeyboardComponent kb; int page = -1, back = 0, shown[kOscs] { -1, -1, -1 }, bank = 0, pair = 0; PKnob* lfoPick = nullptr;
+    std::unique_ptr<FileChooser> fc; MidiKeyboardComponent kb; uint32 kseen = 0; int page = -1, back = 0, shown[kOscs] { -1, -1, -1 }, bank = 0, pair = 0; PKnob* lfoPick = nullptr;
     static constexpr int side = 148, top = 50, viewH = 296, py = 458, ph = 322;
     static constexpr int envA[3] = { 1, 2, 4 }, envB[3] = { 0, 3, 5 };       // Paare des Select-Tasters: oben / unten
 
-    Panel (OsmiaProcessor& p) : pr (p), view (p), sounds (p), kb (p.keys, MidiKeyboardComponent::horizontalKeyboard)
+    Panel (OsmiaProcessor& p) : pr (p), view (p), sounds (p), kpage (p), kb (p.keys, MidiKeyboardComponent::horizontalKeyboard)
     {
         const char* n[] = { "Osc 1", "Osc 2", "Osc 3", "Filter", "Env", "LFO", "Matrix", "Effekte" }; const char* id[] = { "osc1", "osc2", "osc3", "filter", "env", "lfo", "matrix", "fx" };
         for (int i = 0; i < 8; ++i) { auto* b = nav.add (new TextButton (n[i])); b->setComponentID (id[i]); b->onClick = [this, i] { if (i == pgFilter && page == pgFilter) view.former = ! view.former; setPage (i); }; addAndMakeVisible (b); b->setBounds (172 + i * 119, 9, 113, 32); }
@@ -471,6 +556,8 @@ struct Panel : Component, Timer
         view.pick = [this] (int l) { pickLfo (l); };
         for (auto* c : std::initializer_list<Component*> { &preset, &store, &prev, &next, &load, &view, &kb }) addAndMakeVisible (c); addChildComponent (sounds); sounds.setBounds (16, top, W - 32, viewH + 57);
         kb.setAvailableRange (24, 108); kb.setKeyWidth ((float) (W - 32) / 50.0f); kb.setScrollButtonsVisible (false); kb.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffe9e2d4)); kb.setColour (MidiKeyboardComponent::blackNoteColourId, black); kb.setColour (MidiKeyboardComponent::keyDownOverlayColourId, modeCol[1].withAlpha (0.85f));
+        addChildComponent (kpage); kpage.setBounds (18, top + 40, W - 36, viewH + 16); kpage.relabel = [this] { bindOsc (page); };
+        ktpl.setTitle ("Kernel-Vorlage"); { int i = 1; for (auto& t : ktemplates()) ktpl.addItem (t.name, i++); } ktpl.onChange = [this] { if (page <= pgOsc3 && ktpl.getSelectedId() > 0) setTemplate (page, ktpl.getSelectedId() - 1); }; addChildComponent (ktpl);
         setSize (W, H); load.setBounds (W - 144, 9, 128, 32); prev.setBounds (276, 411, 34, 32); preset.setBounds (316, 411, 330, 32); next.setBounds (652, 411, 34, 32); store.setBounds (698, 411, 110, 32); kb.setBounds (16, 788, W - 32, 50);
         buildPanel(); setPage (0); timerCallback(); startTimerHz (30);
     }
@@ -502,30 +589,38 @@ struct Panel : Component, Timer
     }
     void bindEnv() { const char* n[] = { "Attack", "Decay", "Sustain", "Release", "Velocity", "Amount" }; for (int r = 0; r < 2; ++r) { const int e = r ? envB[pair] : envA[pair]; for (int j = 0; j < 6 - r; ++j) kEnv[r][j]->bind (env (e, j), n[j], envCol[e]); } }
     void pickLfo (int l) { view.lfoSel = l; lfoPick->s.setValue (l + 1, dontSendNotification); if (kLfo[1]) { kLfo[1]->bind (osmia::lfo (l, 1), "Speed", envCol[l]); kLfo[2]->bind (osmia::lfo (l, 2), "Amount", envCol[l]); } if (page == pgLfo) MessageManager::callAsync ([sp = SafePointer<Panel> (this)] { if (sp && sp->page == pgLfo) sp->setPage (pgLfo); }); repaint(); }
+    String mname (int o, int j) { const int m = view.mode (o); if (m != mKernel) return macroName (m, j); const auto K = pr.getPatch (o); return String (kmacroName (K.data(), j)); }
     std::function<String()> mtext (int o, int j) { return [this, o, j] { return String (macroText (view.mode (o), j, view.get (osc (o, oM0 + j)))); }; }
     void bindOsc (int o)
     {
         const int m = shown[o] = view.mode (o); const auto c = modeCol[m]; kOsc[o][0]->bind (osc (o, oSemi), "Semitone", c); kOsc[o][1]->bind (osc (o, oFine), "Fine Pitch", c);
-        for (int j = 0; j < kMacros; ++j) { kOsc[o][2 + j]->bind (osc (o, oM0 + j), macroName (m, j), c, mtext (o, j)); kOsc[o][2 + j]->s.setDoubleClickReturnValue (true, macroDefault (m, j)); } for (int k = 0; k < 5; ++k) modes[o * 5 + k]->setToggleState (k == m, dontSendNotification);
+        for (int j = 0; j < kMacros; ++j) { kOsc[o][2 + j]->bind (osc (o, oM0 + j), mname (o, j), c, mtext (o, j)); kOsc[o][2 + j]->s.setDoubleClickReturnValue (true, macroDefault (m, j)); } for (int k = 0; k < 5; ++k) modes[o * 5 + k]->setToggleState (k == m, dontSendNotification);
     }
+    void put (int id, float v) { auto& q = view.par (id); q.beginChangeGesture(); q.setValueNotifyingHost (q.convertTo0to1 (v)); q.endChangeGesture(); }
+    void setTemplate (int o, int t) { const auto& T = ktemplates()[(size_t) t]; pr.setPatch (o, templatePatch (t)); for (int j = 0; j < kMacros; ++j) put (osc (o, oM0 + j), T.knob[(size_t) j]); pr.kernelEdited(); bindOsc (o); MessageManager::callAsync ([sp = SafePointer<Panel> (this)] { if (sp) sp->setPage (sp->page); }); }
     void setMode (int o, int m)      // neue Synthese: Klangregler auf deren Grundstellung
     {
-        if (view.mode (o) != m) { auto put = [this] (int id, float v) { auto& q = view.par (id); q.beginChangeGesture(); q.setValueNotifyingHost (q.convertTo0to1 (v)); q.endChangeGesture(); }; put (osc (o, oMode), (float) m); for (int j = 0; j < kMacros; ++j) put (osc (o, oM0 + j), macroDefault (m, j)); put (osc (o, oSpread), stereoDefault (m)); put (osc (o, oWarp), jitterDefault (m)); }
+        if (view.mode (o) != m) { if (m == mKernel) pr.setPatch (o, templatePatch (1)); put (osc (o, oMode), (float) m); for (int j = 0; j < kMacros; ++j) put (osc (o, oM0 + j), macroDefault (m, j)); put (osc (o, oSpread), stereoDefault (m)); put (osc (o, oWarp), jitterDefault (m)); }
         bindOsc (o); setPage (o);
     }
 
     //--- Display
-    Knob* knob (int slot, int p, String n, Colour c, std::function<float()> lv = {}) { auto* k = knobs.add (new Knob (pr, p, n, c, lv)); addAndMakeVisible (k); k->setBounds (slot < 3 ? 32 : W - 32 - 122, top + 10 + (slot % 3) * 114, 122, 113); return k; }
+    Knob* knob (int slot, int p, String n, Colour c, std::function<float()> lv = {}) { auto* k = knobs.add (new Knob (pr, p, n, c, lv)); addAndMakeVisible (k); const int dy = page <= pgOsc3 && view.mode (page) == mKernel ? 34 : 0; k->setBounds (slot < 3 ? 32 : W - 32 - 122, top + (dy ? 42 : 10) + (slot % 3) * (dy ? 103 : 114), 122, dy ? 102 : 113); return k; }
     void cellRow (std::vector<std::pair<int, String>> v, Colour c) { const int x0 = 16 + side + 6, w = W - 2 * x0, n = (int) v.size(), cw = jmin (170, (w - (n - 1) * 8) / n), off = (w - n * cw - (n - 1) * 8) / 2; for (int i = 0; i < n; ++i) { auto* q = cells.add (new Cell (pr, v[(size_t) i].first, v[(size_t) i].second, c)); addAndMakeVisible (q); q->setBounds (x0 + off + i * (cw + 8), top + viewH + 6, cw, 47); } }
     void tabRow (Names n, int sel, int y, std::function<void (int)> f) { const int c = (int) n.size(), w = 116, x = W / 2 - (c * (w + 4) - 4) / 2; for (int i = 0; i < c; ++i) { auto* q = tabs.add (new TextButton (n[(size_t) i])); q->setToggleState (i == sel, dontSendNotification); q->onClick = [this, i, f] { MessageManager::callAsync ([sp = SafePointer<Panel> (this), i, f] { if (sp) { f (i); sp->setPage (sp->page); } }); }; addAndMakeVisible (q); q->setBounds (x + i * (w + 4), y, w, 28); } }
     void setPage (int p)
     {
         page = p; knobs.clear(); cells.clear(); rows.clear(); tabs.clear(); for (int i = 0; i < 8; ++i) nav[i]->setToggleState (i == p, dontSendNotification);
-        const bool two = p == pgFilter || p == pgEnv; view.page = p; view.setVisible (p != pgMatrix && p != pgSounds); sounds.setVisible (p == pgSounds); preset.setToggleState (p == pgSounds, dontSendNotification); if (p == pgSounds) { repaint(); return; } view.setBounds (16 + side, top + 4 + (two ? 32 : 0), W - 2 * (16 + side), viewH - (two ? 32 : 0)); auto& L = pr.live(); const int low = top + viewH + 8;
+        const bool ker = p <= pgOsc3 && view.mode (p) == mKernel, deep = ker && ktab > 0, two = p == pgFilter || p == pgEnv || ker; view.page = p; view.setVisible (p != pgMatrix && p != pgSounds && ! deep); kpage.setVisible (deep); ktpl.setVisible (ker);  sounds.setVisible (p == pgSounds); preset.setToggleState (p == pgSounds, dontSendNotification); if (p == pgSounds) { repaint(); return; } view.setBounds (16 + side, top + 4 + (two ? 32 : 0), W - 2 * (16 + side), viewH - (two ? 32 : 0)); auto& L = pr.live(); const int low = top + viewH + 8;
         if (p <= pgOsc3)
         {
             const int m = view.mode (p); const auto c = modeCol[m];
-            for (int j = 0; j < kMacros; ++j) knob (j < 3 ? j : j, osc (p, oM0 + j), macroName (m, j), c, [&L, p, j] { return L.on ? L.macro[p][j].load() : -1.0f; })->text = mtext (p, j);
+            if (ker)
+            {
+                Names t { "Klang" }; for (int k = 1; k <= kKern; ++k) t.push_back ("Kernel " + std::to_string (k)); t.push_back ("Makros"); tabRow (t, ktab, top + 6, [this] (int i) { ktab = i; }); for (int i = 0; i < tabs.size(); ++i) { tabs[i]->setComponentID ("ktab" + String (i)); tabs[i]->setBounds (244 + i * 110, top + 6, 106, 28); }
+                ktpl.setSelectedId (1 + (int) pr.kget (p, kTpl), dontSendNotification); ktpl.setBounds (32, top + 6, 170, 28); if (deep) { kpage.build (p, ktab); repaint(); return; }
+            }
+            for (int j = 0; j < kMacros; ++j) knob (j, osc (p, oM0 + j), mname (p, j), c, [&L, p, j] { return L.on ? L.macro[p][j].load() : -1.0f; })->text = mtext (p, j);
             knob (5, osc (p, oLevel), "Level", c); std::vector<std::pair<int, String>> v;
             if (m == mWavetable) { v.push_back ({ osc (p, oTable), "Wavetable" }); v.push_back ({ osc (p, oWarp), "Bend" }); }
             if (m == mParticle) { v.push_back ({ pRoot, "Sample-Grundton" }); v.push_back ({ osc (p, oWarp), "Jitter" }); }
@@ -556,6 +651,7 @@ struct Panel : Component, Timer
     void timerCallback() override
     {
         for (int o = 0; o < kOscs; ++o) if (view.mode (o) != shown[o]) { bindOsc (o); if (page == o) setPage (page); }
+        if (const auto v = pr.setCount.load(); v != kseen) { kseen = v; for (int o = 0; o < kOscs; ++o) if (view.mode (o) == mKernel) { bindOsc (o); if (page == o) setPage (page); } }
         if (const auto n = sounds.current(); preset.getButtonText() != n) { preset.setButtonText (n); sounds.grid.repaint(); }
         linkB.setButtonText (String (def (pLink).choices[(size_t) view.get (pLink)]));
         view.repaint(); repaint (16, 404, W - 32, 46); for (auto* k : knobs) if (k->live) k->s.repaint();

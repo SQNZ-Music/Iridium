@@ -43,6 +43,7 @@ OsmiaProcessor::OsmiaProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", AudioChannelSet::stereo(), true)), state (*this, nullptr, "OSMIA", makeLayout())
 {
     for (size_t i = 0; i < raw.size(); ++i) raw[i] = state.getRawParameterValue (osmia::defs()[i].id);
+    for (int o = 0; o < osmia::kOscs; ++o) setPatch (o, osmia::templatePatch (1));
 }
 
 void OsmiaProcessor::midi (const MidiMessage& m)
@@ -65,6 +66,7 @@ void OsmiaProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& mid)
     const SpinLock::ScopedTryLockType tl (lock);
     if (! tl.isLocked() || buf.getNumChannels() < 2) { buf.clear(); return; }
     for (size_t i = 0; i < raw.size(); ++i) engine.p[i] = raw[i]->load (std::memory_order_relaxed);
+    if (const auto v = kver.load (std::memory_order_acquire); v != kseen) { kseen = v; for (size_t o = 0; o < kernel.size(); ++o) for (size_t i = 0; i < (size_t) osmia::kPatch; ++i) engine.kp[o][i] = kernel[o][i].load (std::memory_order_relaxed); }
     auto *l = buf.getWritePointer (0), *r = buf.getWritePointer (1);
     int at = 0;
     for (const auto m : mid)
@@ -99,6 +101,7 @@ void OsmiaProcessor::loadPreset (int index)
         v.insert ({ s + "warp", osmia::jitterDefault (mode) });
     }
     if (sample != osmia::builtInSample()) setSample (osmia::builtInSample());
+    for (int o = 0; o < osmia::kOscs; ++o) setPatch (o, osmia::presetPatch (o, q.v));
     apply (v); state.state.setProperty ("preset", String (q.name), nullptr); state.state.setProperty ("user", false, nullptr);
 }
 
@@ -118,6 +121,7 @@ bool OsmiaProcessor::saveUser (const String& name, const String& category)
     if (n.isEmpty() || f.getFileNameWithoutExtension().isEmpty() || ! presetFolder().createDirectory()) return false;
     XmlElement x ("OSMIA_PRESET"); x.setAttribute ("version", 1); x.setAttribute ("name", n); x.setAttribute ("category", category);
     for (auto& d : osmia::defs()) if (d.id != "vol") { auto* e = x.createNewChildElement ("P"); e->setAttribute ("id", String (d.id)); e->setAttribute ("v", (double) state.getRawParameterValue (d.id)->load()); }
+    x.addChildElement (kernelTree().createXml().release());
     if (const auto s = sampleTree(); s.isValid()) x.addChildElement (s.createXml().release());
     if (! x.writeTo (f)) return false;                       // schreibt erst in eine Nebendatei und tauscht dann
     state.state.setProperty ("preset", n, nullptr); state.state.setProperty ("user", true, nullptr); return true;
@@ -127,6 +131,13 @@ bool OsmiaProcessor::loadUser (const File& f)
 {
     const auto x = parseXML (f); if (x == nullptr || ! x->hasTagName ("OSMIA_PRESET")) return false;
     std::map<String, float> v; for (auto* e : x->getChildWithTagNameIterator ("P")) { const float z = (float) e->getDoubleAttribute ("v"); if (std::isfinite (z)) v[e->getStringAttribute ("id")] = z; }
+    if (auto* k = x->getChildByName ("KERNEL")) readKernel (ValueTree::fromXml (*k));
+    else for (int o = 0; o < osmia::kOscs; ++o)               // Klang aus 0.7: alter Kernel
+    {
+        const auto id = "osc" + String (o + 1) + "_"; setPatch (o, osmia::templatePatch (1)); if (const auto m = v.find (id + "mode"); m == v.end() || (int) m->second != osmia::mKernel) continue;
+        float q[osmia::kMacros]; for (int j = 0; j < osmia::kMacros; ++j) q[j] = v[id + "m" + String (j)];
+        setPatch (o, osmia::legacyPatch (q)); for (int j = 0; j < osmia::kMacros; ++j) v[id + "m" + String (j)] = q[j];
+    }
     readSample (x->getChildByName ("SAMPLE") ? ValueTree::fromXml (*x->getChildByName ("SAMPLE")) : ValueTree()); apply (v);
     state.state.setProperty ("preset", x->getStringAttribute ("name", f.getFileNameWithoutExtension()), nullptr); state.state.setProperty ("user", true, nullptr); return true;
 }
@@ -149,6 +160,31 @@ bool OsmiaProcessor::loadSample (const File& f)
     for (int i = 0; i < n; ++i) { s->data[(size_t) i] = 0.5f * (b.getSample (0, i) + b.getSample (1, i)); pk = jmax (pk, std::abs (s->data[(size_t) i])); }
     for (auto& x : s->data) x /= pk;
     setSample (s); return true;
+}
+
+void OsmiaProcessor::setPatch (int o, const osmia::KPatch& p) { for (size_t i = 0; i < p.size(); ++i) kernel[(size_t) o][i].store (p[i], std::memory_order_relaxed); kver.fetch_add (1, std::memory_order_release); ++setCount; }
+
+ValueTree OsmiaProcessor::kernelTree() const                 // nur, was von der Vorlage abweicht
+{
+    ValueTree t ("KERNEL"); auto& d = osmia::kdefs();
+    for (int o = 0; o < osmia::kOscs; ++o)
+    {
+        ValueTree c ("OSC"); const auto p = getPatch (o), b = osmia::templatePatch ((int) p[(size_t) osmia::kTpl]); c.setProperty ("tpl", (int) p[(size_t) osmia::kTpl], nullptr);
+        for (size_t i = 0; i < (size_t) osmia::kTpl; ++i) if (! exactlyEqual (p[i], b[i])) c.setProperty (Identifier (String (d[i].id)), (double) p[i], nullptr);
+        t.appendChild (c, nullptr);
+    }
+    return t;
+}
+
+void OsmiaProcessor::readKernel (const ValueTree& t)
+{
+    auto& d = osmia::kdefs();
+    for (int o = 0; o < osmia::kOscs; ++o)
+    {
+        const auto c = t.getChild (o); auto p = osmia::templatePatch (c.isValid() ? (int) c["tpl"] : 1);
+        for (size_t i = 0; i < (size_t) osmia::kTpl; ++i) if (const Identifier id (String (d[i].id)); c.hasProperty (id)) { const float x = (float) (double) c[id]; if (std::isfinite (x)) p[i] = jlimit (d[i].lo, d[i].hi, x); }
+        setPatch (o, p);
+    }
 }
 
 ValueTree OsmiaProcessor::sampleTree() const                 // eigenes Sample als 16 Bit, sonst leer
@@ -175,6 +211,7 @@ void OsmiaProcessor::getStateInformation (MemoryBlock& out)
 {
     auto t = state.copyState(); t.removeChild (t.getChildWithName ("SAMPLE"), nullptr);
     if (const auto s = sampleTree(); s.isValid()) t.appendChild (s, nullptr);
+    t.appendChild (kernelTree(), nullptr);
     MemoryOutputStream os (out, false); t.writeToStream (os);
 }
 
@@ -183,6 +220,14 @@ void OsmiaProcessor::setStateInformation (const void* data, int size)
     auto t = ValueTree::readFromData (data, (size_t) size);
     if (! t.hasType (state.state.getType())) return;
     const auto c = t.getChildWithName ("SAMPLE"); readSample (c); t.removeChild (c, nullptr);
+    if (const auto k = t.getChildWithName ("KERNEL"); k.isValid()) { readKernel (k); t.removeChild (k, nullptr); }
+    else for (int o = 0; o < osmia::kOscs; ++o)               // Projekt aus 0.7 oder aelter: alter Kernel
+    {
+        const auto id = "osc" + String (o + 1) + "_"; setPatch (o, osmia::templatePatch (1)); auto par = [&] (const String& n) { return t.getChildWithProperty ("id", id + n); };
+        if ((int) par ("mode")["value"] != osmia::mKernel) continue;
+        float q[osmia::kMacros]; for (int j = 0; j < osmia::kMacros; ++j) q[j] = (float) (double) par ("m" + String (j))["value"];
+        setPatch (o, osmia::legacyPatch (q)); for (int j = 0; j < osmia::kMacros; ++j) par ("m" + String (j)).setProperty ("value", (double) q[j], nullptr);
+    }
     state.replaceState (t);
 }
 

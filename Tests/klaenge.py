@@ -18,7 +18,9 @@ def WT(t,pos=0,lvl=.85,semi=0,fine=0,spec=.5,fx=0,noisy=0,trav=.5,uni=1,det=.35,
 def WF(s,lvl=.85,semi=0,fine=0,n=1,det=.4,warp=.5,sync=1,spr=.6,pan=0,dest=0): return _o(1,[SH[s],(n-1)/7,warp,det,(sync-1)/7],lvl,semi,fine,spr,pan,dest)
 def PT(pos=.3,lvl=.85,semi=0,fine=0,n=8,len=.7,spread=.1,trav=.5,jit=.3,spr=1,pan=0,dest=0): return _o(2,[pos,(n-1)/7,len,spread,trav],lvl,semi,fine,spr,pan,dest,warp=jit)
 def RS(tm=.5,lvl=.9,semi=0,fine=0,rep=1,exc=0,spread=.5,q=.68,spr=.6,pan=0,dest=0): return _o(3,[tm,(rep-1)/15.99+(.001 if rep>1 else 0),exc,spread,q],lvl,semi,fine,spr,pan,dest)
-def KN(tm=.3,r=1,lvl=.85,semi=0,fine=0,fb=0,d2=0,r2=1,uni=1,det=.35,spr=.6,pan=0,dest=0): return _o(4,[tm,(RAT.index(r)+.5)/12,fb,d2,(RAT.index(r2)+.5)/12],lvl,semi,fine,spr,pan,dest,uni=uni,det=det)
+def KN(tm=.3,r=1,lvl=.85,semi=0,fine=0,fb=0,d2=0,r2=1,uni=1,det=.35,spr=.6,pan=0,dest=0): return _o(4,[tm,0,fb,d2,0],lvl,semi,fine,spr,pan,dest,uni=uni,det=det,tpl=2,k2_rat=r,k3_rat=r2,alt=1)   # ein Traeger, zwei Modulatoren
+KTPL={n:i for i,n in enumerate(['eigen','simple','double','stack','bell','epiano','add','ring','am','true','wtfm','noise'])}
+def KP(tpl,knobs,lvl=.8,semi=0,fine=0,uni=1,det=.3,spr=.6,pan=0,dest=0,**k): return _o(4,list(knobs),lvl,semi,fine,spr,pan,dest,uni=uni,det=det,tpl=KTPL[tpl],**k)
 KY=[1.992,1.992,1.992,1.992,1.992,1.992,1.981,1.954,1.883,1.727,1.445,1.049,.621,.273,.077,.0125,.001]
 def weg(r):
     from math import log
@@ -56,6 +58,14 @@ def P(cat,name,osc,f=('lp24',19912,.0,0,.3),fe=None,a=(.005,.6,.8,.3,.65),m='',l
         if cat not in('Motion','Drums & FX'):
             mal('env1_a',2.5 if soft else 1,10); mal('env1_d',2,15)
             for i in(3,4,5): mal(f'env{i}_d',1.8,15)
+    # Alte Notation des Kernels (Timbre quadratisch) auf den gemessenen linearen FM-Hub umrechnen, Modulationen inbegriffen
+    for i in range(1,len(osc)+1):
+        if not v.pop(f'osc{i}_alt',0): continue
+        for q,g in((0,lambda x:.716*x*x),(2,lambda x:.127*x),(3,lambda x:.398*x*x)):
+            old=v[f'osc{i}_m{q}']
+            for n in range(1,9):
+                if v.get(f'mod{n}_dst')==DST[f'o{i}{q}']: a=v[f'mod{n}_amt']; v[f'mod{n}_amt']=round(g(max(0,old+a))-g(old),4)
+            v[f'osc{i}_m{q}']=round(g(old),4)
     # Resonance ist oben als Guete notiert (Kennlinie vor Messung 3); hier wird sie auf den gemessenen Reglerweg umgerechnet
     neu={'res1':v['res1'],**({'res2':v['res2']} if 'res2' in v else {})}
     for i in range(1,9):
@@ -237,6 +247,23 @@ P(F,'Resonant Tom',[RS(.7,1,-12,exc=.1,spread=.42,q=.45),WF('sine',.9,-12)],('lp
 P(F,'Zap',[WF('saw',.8,sync=3)],('lp24',800,.4,.4,.3),(.001,.4,0,.1),(.001,.9,0,.2,.3),'e1>pit:.98 e1>o14:.5',e={1:(.001,.5,0,.1)},fx='dm .2 dt .18 rm .15')
 P(F,'Riser',[WF('saw',.8,n=8,det=.7,spr=1),WF('white',.7,warp=.5)],('bp24',900,.3,0,0),None,(5,1,1,.6,0),'l2>cut1:.27 l2>pit:.7 l1>vca:.3',{1:('tri',7),2:('up',.125)},'dm .2 rs .85 rm .35')
 P(F,'Falling Comb',[WF('white',.7,warp=.5),WF('saw',.4,-12)],('lp24',9000,.1,0,0),None,(.01,5,0,2,.2),'e1>dfa:.7 whl>cut1:-.3',fx='dm .25 rs .85 rm .4',df=('comb+',.15,.92),e={1:(.001,5,0,2)})
+
+# ---------------------------------------------------------------- Kernel mit allen sechs Kernels
+P('Keys','Six Tines',[KP('epiano',[.07,.35,.3,.2,.75])],('lp24',9000,0,0,.2),None,(.001,4,.6,.4,.5),'vel>o10:.05 l1>o1pan:.35',{1:('sine',3.2)},'cho .2 rm .18')
+P('Keys','Broken Rhodium',[KP('epiano',[.16,.6,.45,.6,.65]),KN(.1,1,.4,-12)],('lp24',3200,.1,.05,.3),(.001,1,.3,.3),(.001,3.5,.5,.35,.5),'vel>o10:.08',fx='cho .35 rm .2',df=('drive',.2,.2))
+P('Keys','Drawbar Kernels',[KP('add',[.8,.55,.35,.3,1])],('lp12',8000,0,0,.1),None,(.004,1,1,.08,0),'l1>pit:.04 whl>o12:.5',{1:('sine',6.6)},'cho .4 rm .2')
+P('Bells','Kernel Carillon',[KP('bell',[.12,.2,.3,.7,.8])],('lp24',12000,0,0,.2),None,(.001,8,.7,3,.5),'vel>o12:.15',fx='rs .85 rm .38')
+P('Bells','Inharmonic Rain',[KP('bell',[.25,.6,.5,1,.45],semi=12)],('hp12',250,0,0,.2),None,(.001,4,.4,2,.5),'rnd>o10:.12 rnd>o11:.4',fx='dm .3 dt .32 df .5 rs .85 rm .4')
+P('Bells','Ring Chimes',[KP('ring',[.9,.17,.1,.1,1],k2_det=7),KN(.12,4,.4,12)],('lp24',9000,0,0,.2),None,(.001,5,.3,2.5,.5),fx='rs .85 rm .36')
+P('Pad','Six Breaths',[KP('stack',[.06,0,.1,.3,1],uni=2,spr=1,k2_a=.45,k3_a=.6,k2_s=.6,k3_s=.6),KP('add',[.4,.2,.1,.05,1],semi=-12)],('lp24',3500,.05,0,.3),None,(.8,3,.95,2.4),'l1>o10:.05 l2>o12:.15',{1:('sine',.12),2:('sine',.07)},'cho .3 rs .88 rm .44')
+P('Pad','Tremulant Cells',[KP('am',[.5,0,.02,.1,.5],uni=3,spr=1,k2_pitch=5,k2_hz=900)],('lp24',4000,.05,0,.3),None,(.6,2,.95,2),'l1>o13:.25',{1:('sine',.1)},'cho .35 rs .85 rm .4')
+P('Bass','Stacked Pressure',[KP('stack',[.14,0,.18,0,.3],semi=-12),WF('sine',.6,-24)],('lp24',2600,.1,.15,.2),(.001,.3,.1,.2),(.002,1.5,.75,.12,.4),'vel>o10:.08',fx='rm 0',**MONO)
+P('Bass','Metal Root',[KP('double',[.16,.067,.12,.05,.13],semi=-12)],('lp24',1800,.2,.15,.2),(.001,.35,.1,.2),(.002,1.3,.7,.12,.5),'e1>o10:.12 whl>o10:.2',e={1:(.001,.3,0,.2)},fx='rm 0',**MONO)
+P('Lead','Tunnel Voice',[KP('wtfm',[.05,0,.4,.3,.8],k1_wt=2)],('lp24',6000,0,0,.3),None,(.03,1,.95,.3,.3),VIB+'whl>o12:.45 l2>o12:.12',{**V,2:('sine',.3)},'cho .2 dm .22 rm .28',glide=.06,**MONO)
+P('Lead','Feedback Reed',[KP('simple',[.06,0,.55,0,1])],('lp24',5000,0,0,.3),None,(.02,1,.95,.2,.4),VIB+'whl>o12:.35 vel>o12:.15',V,'dm .2 rm .22',glide=.05,**MONO)
+P('Atmo','Fractal Weather',[KP('true',[.004,0,.1,.3,1],uni=2,spr=1,k2_pitch=5,k2_hz=300,k2_s=1,k2_l1=1),KP('bell',[.05,.4,.1,1,1],lvl=.4)],('lp24',1800,.2,0,.2),None,(1.5,2,1,4),'l1>cut1:.1 l2>o10:.006',{1:('sine',.06),2:('tri',.11)},'dm .3 dt .7 df .55 rs .95 rm .5')
+P('Drums & FX','Kernel Clap',[KP('noise',[.7,.5,.2,.2,.35])],('bp12',1500,.25,0,0),None,(.001,.5,0,.2,.5),fx='rs .35 rm .16')
+P('Synth','True Chaos Stab',[KP('true',[.06,.1,.3,0,.35]),WF('saw',.6,-12,n=3,det=.3)],('lp24',2400,.2,.2,.3),(.001,.5,.1,.3),(.002,1,.5,.3,.4),fx='dm .2 dt .3 rm .22')
 
 assert len({n for _,n,_ in ALL})==len(ALL)
 if __name__=='__main__':
