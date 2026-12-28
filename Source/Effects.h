@@ -152,7 +152,7 @@ struct Effects
 // Arpeggiator: verteilt gehaltene Tasten auf Schritte. Zeitmass sind Viertelnoten, beim laufenden Host dessen Position.
 struct Arp
 {
-    struct Key { int n; float v; }; std::vector<Key> keys; struct Off { int n; double t; }; std::vector<Off> offs; std::vector<Key> sorted; Key out {}; bool phys[128] {}, direct[128] {}; double beat = 0; long last = -1, index = 0; int count = 0; Rng rng; int shown = -1;
+    struct Key { int n; float v; }; std::vector<Key> keys; struct Off { int n; double t; }; std::vector<Off> offs; std::vector<Key> sorted; Key out {}; bool phys[128] {}, direct[128] {}; double beat = 0; long last = -1, index = 0, count = 0; Rng rng; int shown = -1;
     Arp() { keys.reserve (128); sorted.reserve (128); offs.reserve (256); }
     void clear() { keys.clear(); offs.clear(); std::fill (phys, phys + 128, false); std::fill (direct, direct + 128, false); index = 0; count = 0; last = -1; shown = -1; }
     static constexpr int kPat = 16;

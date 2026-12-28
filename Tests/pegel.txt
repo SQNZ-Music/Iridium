@@ -107,10 +107,10 @@ Night Meadow 2.5
 Wind Tunnel 14.0
 Tectonic -1.0
 Deep Sea Cells 6.5
-Radio Pollen 12.5
+Radio Pollen 12.0
 Cathedral Dust 3.0
 Swarm Arrival 16.5
-Aurora Lines 5.0
+Aurora Lines 4.5
 Space Between -1.0
 Shard Sequence 14.0
 Sixteenth Gate 1.5
@@ -185,3 +185,11 @@ Running Nectar 12.0
 Tremolo Tines 12.5
 Flanged Drone 7.0
 Pulsing Meadow 3.5
+Sequenced Nectar 13.0
+Polar Sequence 9.0
+Tape Runner 10.5
+Drawn Weather 6.5
+Drawn Envelope 14.0
+Phase Garden 4.0
+Pedal Hall 12.0
+Sequenced Kit 15.0

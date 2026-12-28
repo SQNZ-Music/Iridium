@@ -18,7 +18,7 @@ static AudioProcessorValueTreeState::ParameterLayout makeLayout()
             else if (d.mid > 0) r.setSkewForCentre (d.mid);
             const bool plain = d.unit.empty();
             const auto unit = String (d.unit);
-            const bool deg = String (d.id).endsWith ("_phase");
+            const bool deg = (String (d.id).endsWith ("_phase") || d.id == "kx_ph" || (d.id.rfind ("lfo", 0) == 0 && String (d.id).endsWith ("_ph")));
             const bool endless = String (d.id).endsWith ("_dc");
             auto text = [unit, plain, deg, endless] (float v, int)
             {
@@ -50,10 +50,15 @@ OsmiaProcessor::OsmiaProcessor()
 {
     for (size_t i = 0; i < raw.size(); ++i) raw[i] = state.getRawParameterValue (osmia::defs()[i].id);
     for (int o = 0; o < osmia::kOscs; ++o) setPatch (o, osmia::templatePatch (1));
+    setPattern (osmia::initPattern());
 }
 
 void OsmiaProcessor::midi (const MidiMessage& m)
 {
+    if (m.isNoteOn()) if (const int k = recStep.load(); k >= 0)      // Aufnahme: jede Taste fuellt einen Schritt, C3 ist 0
+    {
+        pset (osmia::sq (osmia::qPitch, k), (float) (m.getNoteNumber() - 60)); pset (osmia::sq (osmia::qVel, k), m.getFloatVelocity()); pset (osmia::sq (osmia::qOn, k), 1); const int n = (int) engine.p[osmia::pSeqN]; recStep = k + 1 < n ? k + 1 : 0;
+    }
     if (m.isNoteOn()) engine.noteOn (m.getNoteNumber(), m.getFloatVelocity());
     else if (m.isNoteOff()) engine.noteOff (m.getNoteNumber());
     else if (m.isPitchWheel()) engine.bend = (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
@@ -61,6 +66,8 @@ void OsmiaProcessor::midi (const MidiMessage& m)
     else if (m.isAftertouch()) engine.touch = (float) m.getAfterTouchValue() / 127.0f;
     else if (m.isAllNotesOff() || m.isAllSoundOff()) engine.allOff();
     else if (m.isControllerOfType (1)) engine.wheel = (float) m.getControllerValue() / 127.0f;
+    else if (m.isControllerOfType (2)) engine.breath = (float) m.getControllerValue() / 127.0f;
+    else if (m.isControllerOfType (11)) engine.expr = (float) m.getControllerValue() / 127.0f;
     else if (m.isControllerOfType (64)) engine.setPedal (m.getControllerValue() >= 64);
 }
 
@@ -73,6 +80,7 @@ void OsmiaProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& mid)
     if (! tl.isLocked() || buf.getNumChannels() < 2) { buf.clear(); return; }
     for (size_t i = 0; i < raw.size(); ++i) engine.p[i] = raw[i]->load (std::memory_order_relaxed);
     if (const auto v = kver.load (std::memory_order_acquire); v != kseen) { kseen = v; for (size_t o = 0; o < kernel.size(); ++o) for (size_t i = 0; i < (size_t) osmia::kPatch; ++i) engine.kp[o][i] = kernel[o][i].load (std::memory_order_relaxed); }
+    if (const auto v = pver.load (std::memory_order_acquire); v != pseen) { pseen = v; for (size_t i = 0; i < pattern.size(); ++i) engine.pat[i] = pattern[i].load (std::memory_order_relaxed); }
     {   // Tempo vom Host, sonst der eigene Regler
         float tempo = 0; double ppq = 0; bool run = false; if (auto* h = getPlayHead()) if (const auto q = h->getPosition()) { if (const auto b = q->getBpm()) tempo = (float) *b; if (const auto z = q->getPpqPosition(); z && q->getIsPlaying()) { ppq = *z; run = std::isfinite (ppq); } }
         engine.transport (std::isfinite (tempo) ? jlimit (0.0f, 999.0f, tempo) : 0.0f, ppq, run); tempoNow = engine.bpm; hostTempo = tempo > 1;
@@ -112,6 +120,7 @@ void OsmiaProcessor::loadPreset (int index)
     }
     readAssets ({}, {}, 57);
     for (int o = 0; o < osmia::kOscs; ++o) setPatch (o, osmia::presetPatch (o, q.v));
+    setPattern (osmia::presetPattern (q.v)); recStep = -1;
     apply (v); state.state.setProperty ("preset", String (q.name), nullptr); state.state.setProperty ("user", false, nullptr);
 }
 
@@ -132,6 +141,7 @@ bool OsmiaProcessor::saveUser (const String& name, const String& category)
     XmlElement x ("OSMIA_PRESET"); x.setAttribute ("version", 1); x.setAttribute ("name", n); x.setAttribute ("category", category);
     for (auto& d : osmia::defs()) if (d.id != "vol") { auto* e = x.createNewChildElement ("P"); e->setAttribute ("id", String (d.id)); e->setAttribute ("v", (double) state.getRawParameterValue (d.id)->load()); }
     x.addChildElement (kernelTree().createXml().release());
+    if (const auto t = patternTree(); t.getNumProperties()) x.addChildElement (t.createXml().release());
     if (const auto s = assetTree(); s.isValid()) x.addChildElement (s.createXml().release());
     if (! x.writeTo (f)) return false;                       // schreibt erst in eine Nebendatei und tauscht dann
     state.state.setProperty ("preset", n, nullptr); state.state.setProperty ("user", true, nullptr); return true;
@@ -150,7 +160,7 @@ bool OsmiaProcessor::loadUser (const File& f)
         float q[osmia::kMacros]; for (int j = 0; j < osmia::kMacros; ++j) q[j] = v[id + "m" + String (j)];
         setPatch (o, osmia::legacyPatch (q)); for (int j = 0; j < osmia::kMacros; ++j) v[id + "m" + String (j)] = q[j];
     }
-    auto part = [&] (const char* n) { auto* c = x->getChildByName (n); return c ? ValueTree::fromXml (*c) : ValueTree(); }; readAssets (part ("ASSETS"), part ("SAMPLE"), v.count ("root") ? (int) v["root"] : 57); apply (v);
+    auto part = [&] (const char* n) { auto* c = x->getChildByName (n); return c ? ValueTree::fromXml (*c) : ValueTree(); }; readPattern (part ("PATTERN")); readAssets (part ("ASSETS"), part ("SAMPLE"), v.count ("root") ? (int) v["root"] : 57); apply (v);
     state.state.setProperty ("preset", x->getStringAttribute ("name", f.getFileNameWithoutExtension()), nullptr); state.state.setProperty ("user", true, nullptr); return true;
 }
 
@@ -213,6 +223,15 @@ String OsmiaProcessor::importTable (int o, const File& f, bool analyse)
 }
 
 void OsmiaProcessor::setPatch (int o, const osmia::KPatch& p) { for (size_t i = 0; i < p.size(); ++i) kernel[(size_t) o][i].store (p[i], std::memory_order_relaxed); kver.fetch_add (1, std::memory_order_release); ++setCount; }
+
+ValueTree OsmiaProcessor::patternTree() const                // nur, was von der Grundstellung abweicht
+{
+    ValueTree t ("PATTERN"); const auto& d = osmia::initPattern(); for (int i = 0; i < osmia::kPatN; ++i) if (const float v = pget (i); ! approximatelyEqual (v, d[(size_t) i])) t.setProperty (Identifier (String (osmia::patId (i))), (double) v, nullptr); return t;
+}
+void OsmiaProcessor::readPattern (const ValueTree& t)
+{
+    auto p = osmia::initPattern(); for (int i = 0; i < osmia::kPatN; ++i) if (const Identifier id (String (osmia::patId (i))); t.hasProperty (id)) { const float v = (float) (double) t[id]; if (std::isfinite (v)) p[(size_t) i] = jlimit (osmia::patLo (i), osmia::patHi (i), v); } setPattern (p); recStep = -1;
+}
 
 ValueTree OsmiaProcessor::kernelTree() const                 // nur, was von der Vorlage abweicht
 {
@@ -293,7 +312,7 @@ void OsmiaProcessor::getStateInformation (MemoryBlock& out)
 {
     auto t = state.copyState(); for (auto* n : { "SAMPLE", "ASSETS" }) t.removeChild (t.getChildWithName (n), nullptr);
     if (const auto s = assetTree(); s.isValid()) t.appendChild (s, nullptr);
-    t.appendChild (kernelTree(), nullptr);
+    t.appendChild (kernelTree(), nullptr); t.removeChild (t.getChildWithName ("PATTERN"), nullptr); t.appendChild (patternTree(), nullptr);
     MemoryOutputStream os (out, false); t.writeToStream (os);
 }
 
@@ -302,6 +321,7 @@ void OsmiaProcessor::setStateInformation (const void* data, int size)
     auto t = ValueTree::readFromData (data, (size_t) size);
     if (! t.hasType (state.state.getType())) return;
     { const auto a = t.getChildWithName ("ASSETS"), c = t.getChildWithName ("SAMPLE"), q = t.getChildWithProperty ("id", "root"); readAssets (a, c, q.isValid() ? (int) q["value"] : 57); for (auto& z : { a, c, q }) t.removeChild (z, nullptr); }
+    { const auto q = t.getChildWithName ("PATTERN"); readPattern (q); t.removeChild (q, nullptr); }
     if (const auto k = t.getChildWithName ("KERNEL"); k.isValid()) { readKernel (k); t.removeChild (k, nullptr); }
     else for (int o = 0; o < osmia::kOscs; ++o)               // Projekt aus 0.7 oder aelter: alter Kernel
     {

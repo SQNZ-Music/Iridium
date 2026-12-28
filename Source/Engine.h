@@ -44,7 +44,9 @@ enum P
     pEqLoF, pEqLoG, pEqM1F, pEqM1G, pEqM1Q, pEqM2F, pEqM2G, pEqM2Q, pEqHiF, pEqHiG, pCoThr, pCoRatio, pCoAtt, pCoRel, pCoOut, pCoAuto,
     pTrDepth, pTrRate, pTrSync, pTrDiv, pTrShape, pTrPhase, pTrSmooth,
     pBpm, pArpOn, pArpLatch, pArpLen, pArpGate, pArpSwing, pArpPat, pArpSteps, pArpReset, pArpAlgo, pArpOct, pArpSort, pArpVel, pArpS1,
-    pMaster = pArpS1 + 16, pPatch,
+    pSeqN = pArpS1 + 16, pSeqDir, pSeqReset, pSeqScale, pSeqRoot,
+    pKxRate, pKxSync, pKxDiv, pKxBlend, pKxWarp, pKxAmt, pKxEntropy, pKxSlew, pKxMode, pKxPhase, pKxDelay, pKxEnv, pKxNA, pKxNB,
+    pCtl0, pMaster = pCtl0 + kSlots * 2, pPatch,               // pCtl0: je Slot Controller und dessen Staerke
     kParams
 };
 inline int osc (int o, int p) { return o * kOscP + p; }
@@ -52,15 +54,56 @@ inline int env (int e, int p) { return pEnv0 + e * kEnvP + p; }
 inline int lfo (int l, int p) { return pLfo0 + l * kLfoP + p; }
 
 enum Mode { mWavetable, mWaveform, mParticle, mResonator, mKernel };
-enum Src { sOff, sLfo1, sEnvF1 = sLfo1 + kLfos, sEnvF2, sFree1, sFree2, sFree3, sEnvAmp, sVel, sWheel, sTouch, sKey, sRandom, kSrc };
+enum Src { sOff, sLfo1, sEnvF1 = sLfo1 + kLfos, sEnvF2, sFree1, sFree2, sFree3, sEnvAmp, sVel, sWheel, sTouch, sKey, sRandom, sKomplex, sBend, sPedal, sExpr, sBreath, sRandUni, sConst, sSeq1, kSrc = sSeq1 + 8 };
 enum { xPitch, xM0, xLevel = xM0 + kMacros, xPan, kOscDst };
-enum Dst { dOff, dOsc0 = 1, dCut1 = dOsc0 + kOscs * kOscDst, dRes1, dCut2, dRes2, dDfAmt, dDfCol, dPitch, dAmp, kDst };
+enum Dst { dOff, dOsc0 = 1, dCut1 = dOsc0 + kOscs * kOscDst, dRes1, dCut2, dRes2, dDfAmt, dDfCol, dPitch, dAmp, kDst };       // danach folgen die Ziele aus extDst()
+// Weitere Ziele wirken direkt auf einen Regler. exp: Faktor 2^(Umfang * Modulation), sonst Anteil des Reglerwegs. global: einmal fuer alle Stimmen, gesteuert von der zuletzt gespielten
+struct ModDst { std::string name, group; int param; float exp; bool global; };
+inline const std::vector<ModDst>& extDst()
+{
+    static const std::vector<ModDst> all = []
+    {
+        std::vector<ModDst> d; auto S = [] (int i) { return std::to_string (i); }; auto v = [&] (std::string g, std::string n, int p, float e = 0) { d.push_back ({ n, g, p, e, false }); }; auto x = [&] (std::string n, int p, float e = 0) { d.push_back ({ n, "Effekte", p, e, true }); };
+        for (int o = 0; o < kOscs; ++o) for (auto [n, p] : { std::pair<const char*, int> { "Bend/Jitter", oWarp }, { "Stereo", oSpread }, { "Unison Detune", oDetune }, { "Brilliance", oBril }, { "Gate Length", oGate }, { "Grain Attack", oGAtk }, { "Grain Decay", oGDec } }) v ("Oszillatoren Timbre", "Osc " + S (o + 1) + " " + n, osc (o, p));
+        const char* en[] = { "Amp Env", "Filter 1 Env", "Filter 2 Env", "Free Env 1", "Free Env 2", "Free Env 3" }; for (int e = 0; e < kEnvs; ++e) { const auto n = std::string (en[e]) + " "; v (std::string ("H\xc3\xbcllkurven"), n + "Attack", env (e, eA), 9); v (std::string ("H\xc3\xbcllkurven"), n + "Decay", env (e, eD), 9); v (std::string ("H\xc3\xbcllkurven"), n + "Sustain", env (e, eS)); v (std::string ("H\xc3\xbcllkurven"), n + "Release", env (e, eR), 9); }
+        for (int l = 0; l < kLfos; ++l) { const auto n = "LFO " + S (l + 1) + " "; v ("LFO und Komplex", n + "Speed", lfo (l, lRate), 7); v ("LFO und Komplex", n + "Gain", lfo (l, lAmt)); }
+        v ("LFO und Komplex", "Komplex Speed", pKxRate, 7); v ("LFO und Komplex", "Komplex Blend", pKxBlend); v ("LFO und Komplex", "Komplex Warp", pKxWarp); v ("LFO und Komplex", "Komplex Entropy", pKxEntropy); v ("LFO und Komplex", "Komplex Gain", pKxAmt);
+        v ("Filter und Klang", "Filter Drive", pDrive); v ("Filter und Klang", "Glide", pGlide);
+        x ("Phaser Dry/Wet", pPhMix); x ("Phaser Speed", pPhRate, 7); x ("Phaser Depth", pPhDepth); x ("Phaser Feedback", pPhFb); x ("Phaser Center", pPhFreq); x ("Flanger Dry/Wet", pFlMix); x ("Flanger Speed", pFlRate, 7); x ("Flanger Depth", pFlDepth); x ("Flanger Feedback", pFlFb); x ("Flanger Delay", pFlDelay, 4);
+        x ("Chorus Dry/Wet", pChorus); x ("Chorus Speed", pChoRate, 7); x ("Chorus Depth", pChoDepth); x ("Chorus Feedback", pChoFb); x ("Drive Dry/Wet", pDrMix); x ("Drive Amount", pDrAmt); x ("Drive Tone", pDrTone); x ("Delay Dry/Wet", pDlyMix); x ("Delay Feedback", pDlyFb); x ("Delay Time L", pDlyTime, 3); x ("Delay Time R", pDlyTimeR, 3);
+        x ("Reverb Gain", pRevMix); x ("Reverb Time", pRevSize); x ("Reverb Color", pRevColor); x ("EQ Low Gain", pEqLoG); x ("EQ Mid 1 Freq", pEqM1F, 5); x ("EQ Mid 1 Gain", pEqM1G); x ("EQ Mid 2 Freq", pEqM2F, 5); x ("EQ Mid 2 Gain", pEqM2G); x ("EQ High Gain", pEqHiG); x ("Compressor Threshold", pCoThr); x ("Compressor Ratio", pCoRatio, 4); x ("Tremolo Depth", pTrDepth); x ("Tremolo Speed", pTrRate, 6); for (int k = 0; k < 3; ++k) x ("Lane " + S (k + 1) + " Level", pLane1 + k);
+        d.push_back ({ "Arp/Seq Gate", "Arp und Sequencer", pArpGate, 0, true }); d.push_back ({ "Arp/Seq Swing", "Arp und Sequencer", pArpSwing, 0, true }); return d;
+    }();
+    return all;
+}
 enum Link { lSingle, lBoost, lTwin, lEscape, lOppose, lEndless, lIndep, lLinked };
 enum Former { fBypass, fDrive, fGain, fCombP, fCombM, fBits, fRing, fLp12, fLp24, fHp12, fHp24, fBp12, fBp24, fNo12, fNo24 };
 
 using Names = std::vector<std::string>;
 enum FxType { fxOff, fxPhaser, fxFlanger, fxChorus, fxDrive, fxDelay, fxReverb, fxEq, fxComp, fxTrem, kFxTypes };
 inline const Names& fxNames() { static Names n { "Off", "Phaser", "Flanger", "Chorus", "Drive", "Delay", "Reverb", "EQ", "Compressor", "Tremolo" }; return n; }
+struct Scale { const char* name; int mask; };       // Bit 0 = Grundton
+inline const std::vector<Scale>& scales() { static const std::vector<Scale> all = [] { auto m = [] (std::initializer_list<int> l) { int b = 0; for (int k : l) b |= 1 << k; return b; }; return std::vector<Scale> { { "Chromatic", 4095 }, { "Major", m ({ 0, 2, 4, 5, 7, 9, 11 }) }, { "Minor", m ({ 0, 2, 3, 5, 7, 8, 10 }) }, { "Harmonic Minor", m ({ 0, 2, 3, 5, 7, 8, 11 }) }, { "Melodic Minor", m ({ 0, 2, 3, 5, 7, 9, 11 }) }, { "Dorian", m ({ 0, 2, 3, 5, 7, 9, 10 }) }, { "Phrygian", m ({ 0, 1, 3, 5, 7, 8, 10 }) }, { "Lydian", m ({ 0, 2, 4, 6, 7, 9, 11 }) }, { "Lydian Dominant", m ({ 0, 2, 4, 6, 7, 9, 10 }) }, { "Mixolydian", m ({ 0, 2, 4, 5, 7, 9, 10 }) }, { "Locrian", m ({ 0, 1, 3, 5, 6, 8, 10 }) }, { "Pentatonic Major", m ({ 0, 2, 4, 7, 9 }) }, { "Pentatonic Minor", m ({ 0, 3, 5, 7, 10 }) }, { "Blues", m ({ 0, 3, 5, 6, 7, 10 }) }, { "Whole Tone", m ({ 0, 2, 4, 6, 8, 10 }) }, { "Hungarian Minor", m ({ 0, 2, 3, 6, 7, 8, 11 }) } }; }(); return all; }
+inline int toScale (int n, int scale, int root) { const int m = scales()[(size_t) scale].mask; for (int k = 0; k < 12; ++k) if (m >> (((n - k - root) % 12 + 12) % 12) & 1) return n - k; return n; }     // naechster Ton darunter
+
+// Muster ausserhalb der Host-Parameter: 64 Schritte mit Tonhoehe, Velocity, Gate, an/aus und acht Parameterspuren, dazu die Kurven A und B des Komplex-Modulators
+enum { kSteps = 64, kLanes = 12, kCurve = 32, qPitch = 0, qVel, qGate, qOn, qParam, kPatN = kSteps * kLanes + kCurve * 4 };
+using Pattern = std::array<float, kPatN>;
+inline int sq (int lane, int step) { return lane * kSteps + step; }
+inline int kx (int curve, int step) { return kSteps * kLanes + curve * 2 * kCurve + step; }              // Pegel 0..1
+inline int kxb (int curve, int step) { return kx (curve, step) + kCurve; }                               // Biegung -1..1, ueber 1,5: Stufe halten
+inline float patLo (int i) { return i < kSteps ? -36.0f : i < sq (qParam, 0) ? 0.0f : i < kSteps * kLanes ? -1.0f : ((i - kSteps * kLanes) / kCurve) & 1 ? -1.0f : 0.0f; }
+inline float patHi (int i) { return i < kSteps ? 36.0f : i < kSteps * kLanes ? 1.0f : ((i - kSteps * kLanes) / kCurve) & 1 ? 2.0f : 1.0f; }
+inline std::string patId (int i) { return i < kSteps * kLanes ? "sq" + std::to_string (i / kSteps) + "_" + std::to_string (i % kSteps + 1) : std::string (((i - kSteps * kLanes) / kCurve) & 1 ? "kb" : "kx") + ((i - kSteps * kLanes) / (2 * kCurve) ? "b" : "a") + "_" + std::to_string ((i - kSteps * kLanes) % kCurve + 1); }
+inline const Pattern& initPattern()
+{
+    static const Pattern p = [] { Pattern a {}; for (int k = 0; k < kSteps; ++k) { a[(size_t) sq (qVel, k)] = 0.8f; a[(size_t) sq (qGate, k)] = 1; a[(size_t) sq (qOn, k)] = 1; } for (int k = 0; k < kCurve; ++k) { a[(size_t) kx (0, k)] = k < 8 ? (float) k / 7 : 0.5f; a[(size_t) kx (1, k)] = k < 8 ? 0.5f + 0.5f * std::sin (kTwoPi * (float) k / 8) : 0.5f; } return a; }(); return p;
+}
+inline Pattern presetPattern (const std::vector<std::pair<std::string, float>>& v)
+{
+    static const std::vector<std::string> ids = [] { std::vector<std::string> n; for (int i = 0; i < kPatN; ++i) n.push_back (patId (i)); return n; }(); auto p = initPattern();
+    for (auto& [k, x] : v) if (k.size() > 3 && (k[0] == 's' || k[0] == 'k')) for (size_t i = 0; i < ids.size(); ++i) if (ids[i] == k) { p[i] = std::clamp (x, patLo ((int) i), patHi ((int) i)); break; } return p;
+}
 // Notenwerte, in Viertelnoten
 struct Div { const char* name; float beats; };
 inline const std::vector<Div>& divs() { static const std::vector<Div> d { { "1/32T", 1 / 12.0f }, { "1/32", 0.125f }, { "1/16T", 1 / 6.0f }, { "1/32.", 0.1875f }, { "1/16", 0.25f }, { "1/8T", 1 / 3.0f }, { "1/16.", 0.375f }, { "1/8", 0.5f }, { "1/4T", 2 / 3.0f }, { "1/8.", 0.75f }, { "1/4", 1 }, { "1/2T", 4 / 3.0f }, { "1/4.", 1.5f }, { "1/2", 2 }, { "1/2.", 3 }, { "1 Takt", 4 }, { "1,5 Takte", 6 }, { "2 Takte", 8 }, { "3 Takte", 12 }, { "4 Takte", 16 }, { "8 Takte", 32 }, { "16 Takte", 64 }, { "32 Takte", 128 }, { "64 Takte", 256 }, { "128 Takte", 512 }, { "256 Takte", 1024 }, { "512 Takte", 2048 }, { "1024 Takte", 4096 } }; return d; }
@@ -181,10 +224,12 @@ if (e == 0) { f (s + "v", n + " Velocity", 0, 1, 0);  f (s + "m", n + " Amount",
             f ("lfo" + S (l) + "_ph", "LFO " + S (l) + " Phase", 0, 1, 0);  f ("lfo" + S (l) + "_dl", "LFO " + S (l) + " Delay", 0, 10, 0, 1, "s");  f ("lfo" + S (l) + "_dc", "LFO " + S (l) + " Decay", 0.05f, 30, 30, 3, "s");
         }
         Names src { "-" }; for (int l = 1; l <= kLfos; ++l) src.push_back ("LFO " + S (l));
-        for (auto n : { "Filter 1 Env", "Filter 2 Env", "Free Env 1", "Free Env 2", "Free Env 3", "Amp Env", "Velocity", "Mod Wheel", "Aftertouch", "Key", "Random" }) src.push_back (n);
+        for (auto n : { "Filter 1 Env", "Filter 2 Env", "Free Env 1", "Free Env 2", "Free Env 3", "Amp Env", "Velocity", "Mod Wheel", "Aftertouch", "Key", "Random", "Komplex", "Pitchbend", "Sustain Pedal", "Expression", "Breath", "Random Unipolar", "Constant" }) src.push_back (n);
+        for (int k = 1; k <= 8; ++k) src.push_back ("Seq Param " + S (k));
         Names dst { "-" };
         for (int o = 1; o <= kOscs; ++o) { auto t = "Osc " + S (o) + " "; dst.push_back (t + "Pitch"); for (auto m : mac) dst.push_back (t + m); dst.push_back (t + "Level"); dst.push_back (t + "Pan"); }
         for (auto n : { "Cutoff 1", "Resonance 1", "Cutoff 2", "Resonance 2", "Former Amount", "Former Color", "Pitch", "Amp" }) dst.push_back (n);
+        for (auto& x : extDst()) dst.push_back (x.name);
         for (int s = 1; s <= kSlots; ++s) { auto id = "mod" + S (s) + "_"; auto n = "Mod " + S (s); c (id + "src", n + " Source", src, 0);  c (id + "dst", n + " Target", dst, 0);  f (id + "amt", n + " Amount", -1, 1, 0); }
         c ("voice", "Voice Mode", { "Poly 16", "Mono Legato" }, 0);  f ("glide", "Glide", 0, 2, 0, 0.2f, "s");  i ("pbr", "Pitchbend Range", -24, 24, 12);  f ("pvar", "PitchVar", 0, 1, 0.17f);
         f ("cho", "Chorus", 0, 1, 0);
@@ -202,10 +247,15 @@ if (e == 0) { f (s + "v", n + " Velocity", 0, 1, 0);  f (s + "m", n + " Amount",
         f ("eq_hf", "EQ High Freq", 1500, 16000, 6000, 6000, "Hz ");  f ("eq_hg", "EQ High Gain", -18, 18, 0, 0, "dB");
         f ("co_th", "Compressor Threshold", -48, 0, -20, 0, "dB");  f ("co_ra", "Compressor Ratio", 1, 20, 3, 4, ": 1");  f ("co_at", "Compressor Attack", 0.1f, 200, 8, 15, "ms");  f ("co_re", "Compressor Release", 5, 2000, 150, 200, "ms");  f ("co_out", "Compressor Gain", -12, 24, 0, 0, "dB");  c ("co_au", "Compressor Auto Gain", { "Off", "On" }, 1);
         f ("tr_dp", "Tremolo Depth", 0, 1, 0.6f);  f ("tr_rt", "Tremolo Speed", 0.05f, 20, 5, 4, "Hz");  c ("tr_sy", "Tremolo Sync", { "Off", "On" }, 0);  c ("tr_dv", "Tremolo Speed Ratio", divNames (28), 7);  c ("tr_sh", "Tremolo Shape", { "Sine", "Triangle", "Square" }, 0);  f ("tr_ph", "Tremolo Phase Diff", 0, 1, 0);  f ("tr_sm", "Tremolo Smooth", 0, 1, 0.1f);
-        f ("bpm", "Tempo", 40, 300, 120, 120, "BPM");  c ("arp", "Arpeggiator", { "Off", "On" }, 0);  c ("arp_la", "Arp Latch", { "Off", "On" }, 0);  c ("arp_ln", "Arp Step Length", divNames (16), 4);  f ("arp_gt", "Arp Gate", 0.05f, 1, 0.8f);  f ("arp_sw", "Arp Swing", 0.05f, 0.95f, 0.5f);
+        f ("bpm", "Tempo", 40, 300, 120, 120, "BPM");  c ("arp", "Autoplay Mode", { "Off", "Arpeggiator", "Sequencer", "Param Seq" }, 0);  c ("arp_la", "Arp Latch", { "Off", "On" }, 0);  c ("arp_ln", "Arp Step Length", divNames (16), 4);  f ("arp_gt", "Arp Gate", 0.05f, 1, 0.8f);  f ("arp_sw", "Arp Swing", 0.05f, 0.95f, 0.5f);
         { Names n; for (int k = 1; k <= 16; ++k) n.push_back (S (k)); n.push_back ("Eigenes"); c ("arp_pt", "Arp Pattern", n, 0); }  i ("arp_st", "Arp Pattern Steps", 1, 16, 16);  i ("arp_rs", "Arp Reset", 0, 64, 0);
         c ("arp_al", "Arp Algorithm", { "Up", "Down", "Up ^ Down", "Up - Down", "Down v Up", "Down - Up", "Random" }, 0);  i ("arp_oc", "Arp Octaves", 1, 10, 1);  c ("arp_so", "Arp Sort Order", { "As Played", "Reversed", "Key Lo>Hi", "Key Hi>Lo", "Vel Lo>Hi", "Vel Hi>Lo", "Chord" }, 2);  c ("arp_ve", "Arp Velocity", { "Each Note", "First Note", "Last Note" }, 0);
         for (int k = 1; k <= 16; ++k) f ("arp_s" + S (k), "Arp Step " + S (k), 0, 1, k % 4 == 1 ? 1.0f : 0.6f);
+        i ("sq_n", "Sequence Length", 1, 64, 16);  c ("sq_dir", "Sequence Direction", { "Forward", "Backwards", "Ping-Pong", "Forw-Back", "Random", "One-Shot", "Single-Step" }, 0);  c ("sq_rs", "Sequence Reset", { "First Key", "No Reset", "Random" }, 0);
+        { Names n; for (auto& z : scales()) n.push_back (z.name); c ("sq_sc", "Sequence Scale", n, 0); }  c ("sq_rt", "Scale Root", { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0);
+        f ("kx_rt", "Komplex Speed", 0.004f, 100, 0.5f, 2, "Hz");  c ("kx_sy", "Komplex Sync", { "Off", "On" }, 0);  c ("kx_dv", "Komplex Speed Ratio", divNames (28), 15);  f ("kx_bl", "Komplex Blend", 0, 1, 0);  f ("kx_wp", "Komplex Warp", -1, 1, 0);  f ("kx_am", "Komplex Amount", 0, 1, 1);
+        f ("kx_en", "Komplex Entropy", 0, 1, 0);  f ("kx_sl", "Komplex Slew", 0, 1, 0);  c ("kx_md", "Komplex Mode", { "Poly", "Global", "Envelope" }, 0);  f ("kx_ph", "Komplex Phase", 0, 1, 0);  f ("kx_dl", "Komplex Delay", 0, 10, 0, 1, "s");  f ("kx_ev", "Komplex Envelope", 0, 1, 0);  i ("kx_na", "Komplex Steps A", 2, 32, 8);  i ("kx_nb", "Komplex Steps B", 2, 32, 8);
+        for (int s = 1; s <= kSlots; ++s) { auto id = "mod" + S (s) + "_"; auto n = "Mod " + S (s); c (id + "ctl", n + " Controller", src, 0);  f (id + "cam", n + " Control Amount", -1, 1, 0); }
         f ("vol", "Master Volume", -40, 6, -6, 0, "dB");  f ("plvl", "Preset Level", -24, 24, 0, 0, "dB");      // Master gehoert dem Spieler, Preset Level dem Klang
         return d;
     }();
@@ -399,6 +449,34 @@ struct Lfo
     {
         float y = form ((int) p[lShape], ph, p[lWarp], held, old) * p[lAmt]; if (p[lPol] > 0.5f) y = 0.5f * (y + p[lAmt]);
         t -= p[lDelay]; if (t < 0) return 0; if (p[lFade] > 0.001f) y *= std::min (1.0f, t / p[lFade]); if (p[lDecay] < 29.9f) y *= std::max (0.0f, 1 - std::max (0.0f, t - p[lFade]) / p[lDecay]); return y;
+    }
+};
+
+// Zwei gezeichnete Kurven, ueberblendet. Haelt je Stimme nur Phase, Rauschen und Glaettung.
+struct Komplex
+{
+    float ph = 0, n = 0, tgt = 0, y = 0, age = 0, cnt = 0;
+    static float curve (const float* pat, int c, int steps, float q, bool wrap)
+    {
+        const float x = std::clamp (q, 0.0f, 1.0f) * (float) (wrap ? steps : steps - 1); int i = (int) x; if (i >= steps) i = wrap ? 0 : steps - 1; const float a = pat[kx (c, i)], b = pat[kx (c, i + 1 < steps ? i + 1 : wrap ? 0 : i)], k = pat[kxb (c, i)]; float f = x - std::floor (x);
+        if (k > 1.5f) return a; if (std::abs (k) > 0.01f) { const float e = std::exp2 (-3 * std::abs (k)); f = k > 0 ? std::pow (f, e) : 1 - std::pow (1 - f, e); } return a + f * (b - a);
+    }
+    static float shape (const float* p, const float* pat, float q)      // 0..1, auch fuers Display
+    {
+        const bool wrap = p[pKxMode] < 1.5f; const float d = 0.5f + 0.48f * p[pKxWarp], z = q < d ? q * 0.5f / d : 0.5f + (q - d) * 0.5f / (1 - d), bl = p[pKxBlend]; return (1 - bl) * curve (pat, 0, (int) p[pKxNA], z, wrap) + bl * curve (pat, 1, (int) p[pKxNB], z, wrap);
+    }
+    void start (const float* p, Rng& r) { const float f = p[pKxPhase]; ph = f > 0.999f ? r.uni() : f; age = cnt = 0; n = tgt = 0; fresh = true; } bool fresh = true;
+    void go (const float* p, float dt, Rng& r, float bpm, double beat)
+    {
+        const float len = divBeats ((int) p[pKxDiv]), hz = p[pKxSync] > 0.5f ? bpm / 60 / len : p[pKxRate]; const int md = (int) p[pKxMode]; age += dt;
+        if (md == 1 && p[pKxSync] > 0.5f && beat >= 0) { const double z = beat / len; ph = (float) (z - std::floor (z)); } else { ph += hz * dt; if (md == 2) ph = std::min (ph, 1.0f); else if (ph >= 1) ph -= std::floor (ph); }
+        cnt -= dt * std::max (hz * 4, 0.05f); if (cnt <= 0) { cnt = 1; tgt = r.next(); } n += (tgt - n) * std::min (1.0f, dt * std::max (hz * 6, 0.1f));      // Entropy schiebt die Zeitachse
+    }
+    float out (const float* p, const float* pat, float dt, float t)
+    {
+        const bool ev = p[pKxMode] > 1.5f; float q = ph + p[pKxEntropy] * 0.5f * n; q = ev ? std::clamp (q, 0.0f, 1.0f) : q - std::floor (q); float v = shape (p, pat, q); if (! ev) v = 2 * v - 1;
+        const float sl = p[pKxSlew], k = sl > 0.001f ? 1 - std::exp (-dt / (0.6f * sl * sl)) : 1; if (fresh) { y = v; fresh = false; } y += k * (v - y);
+        t -= p[pKxDelay]; if (t < 0) return 0; const float e = p[pKxEnv], T = 10 * e * e; return y * p[pKxAmt] * (e < 0.01f ? 1.0f : t < T ? t / T : std::max (0.0f, 2 - t / T));      // Envelope: gleich lang ein- und ausblenden
     }
 };
 
@@ -768,7 +846,7 @@ struct Voice
 {
     int note = -1; bool held = false, sus = false; uint64_t age = 0;
     float vel = 0, pitch = 60, cut[2] {}, amp = 0, rnd = 0; bool fresh = true;
-    Env e[kEnvs]; Lfo l[kLfos]; Filter f[2]; DigiFormer df; std::array<Osc, kOscs> osc; Rng rng;
+    Env e[kEnvs]; Lfo l[kLfos]; Filter f[2]; DigiFormer df; std::array<Osc, kOscs> osc; Rng rng, krng; Komplex kx; float src[kSrc] {}, pan = 0;
     bool active() const { return e[0].st != Env::idle; }
 };
 
@@ -780,7 +858,7 @@ namespace osmia
 struct Live
 {
     using A = std::atomic<float>;
-    A macro[kOscs][kMacros] {}, cut[2] {}, res[2] {}, former[2] {}, env[kEnvs] {}, lfo[kLfos] {}, voice[kVoices] {}, peak[2] {}, grain[kOscs][Osc::kGrains] {}, size[kOscs][Osc::kGrains] {}, zone[kOscs] {}, head2[kOscs] {}, arpStep { -1 }, comp {}, fxph[4] {};
+    A macro[kOscs][kMacros] {}, cut[2] {}, res[2] {}, former[2] {}, env[kEnvs] {}, lfo[kLfos] {}, voice[kVoices] {}, peak[2] {}, grain[kOscs][Osc::kGrains] {}, size[kOscs][Osc::kGrains] {}, zone[kOscs] {}, head2[kOscs] {}, arpStep { -1 }, komplex {}, comp {}, fxph[4] {};
     std::atomic<bool> on { false };
     std::array<A, 4096> scope {}; std::atomic<uint32_t> head { 0 };
 };
@@ -790,7 +868,7 @@ class Engine
 public:
     Live live;
     float p[kParams]; KPatch kp[kOscs];
-    float bend = 0, wheel = 0, touch = 0;
+    float bend = 0, wheel = 0, touch = 0, expr = 0, breath = 0; Pattern pat = initPattern();
     float bpm = 120; bool playing = false;
     // Vor jedem Puffer: Tempo und Position des Hosts. ppq in Vierteln am Anfang des Puffers
     void transport (float tempo, double ppq, bool run) { bpm = tempo > 1 ? tempo : p[pBpm]; if (run) arp.beat = ppq + (double) (pos < kBlock ? kBlock - pos : 0) / sr * bpm / 60; if (run != playing) arp.last = Arp::stepAt (arp.beat, divBeats ((int) p[pArpLen]), p[pArpSwing]); playing = run; }
@@ -798,7 +876,7 @@ public:
     Tables::Wave wave (int o) const { const int t = (int) p[osc (o, oTable)]; return t < Tables::count ? Tables::get().wave (t) : own[(size_t) o] ? own[(size_t) o]->wave() : Tables::get().wave (0); }
     const Zone* zone (int o, int i) const { auto& z = set[(size_t) o]->z; return i < 0 || z.empty() ? nullptr : &z[(size_t) i % z.size()]; }
 
-    Engine() { for (auto& k : kp) k = templatePatch (1); for (int i = 0; i < kParams; ++i) p[i] = defs()[(size_t) i].def; Tables::get(); for (size_t i = 0; i < kVoices; ++i) { v[i].rng.s += (uint32_t) i * 77777u; for (auto& o : v[i].osc) o.var = v[i].rng.next(); } }
+    Engine() { for (auto& k : kp) k = templatePatch (1); for (int i = 0; i < kParams; ++i) p[i] = defs()[(size_t) i].def; Tables::get(); for (size_t i = 0; i < kVoices; ++i) { v[i].rng.s += (uint32_t) i * 77777u; v[i].krng.s = v[i].rng.s ^ 0x5bd1e995u; for (auto& o : v[i].osc) o.var = v[i].rng.next(); } }
 
     void prepare (double rate)
     {
@@ -811,13 +889,16 @@ public:
     // Tasten von aussen: bei laufendem Arpeggiator nur in dessen Liste, sonst direkt
     void noteOn (int n, float vel)
     {
-        n = std::clamp (n, 0, 127); arp.phys[n] = true; if (p[pArpOn] < 0.5f) { arp.direct[n] = true; playOn (n, vel); return; }
-        const auto it = std::find_if (arp.keys.begin(), arp.keys.end(), [n] (auto& k) { return k.n == n; }); if (it != arp.keys.end()) { arp.keys.erase (it); if (p[pArpLatch] > 0.5f) return; }      // Latch: nochmal druecken loest
-        if (arp.keys.empty())
+        n = std::clamp (n, 0, 127); const int mode = (int) p[pArpOn]; if (mode != lastMode) newMode (mode); const bool first = mode == 3 ? std::none_of (arp.phys, arp.phys + 128, [] (bool z) { return z; }) : arp.keys.empty(); arp.phys[n] = true;
+        if (mode == 1 || mode == 2) { const auto it = std::find_if (arp.keys.begin(), arp.keys.end(), [n] (auto& k) { return k.n == n; }); if (it != arp.keys.end()) { arp.keys.erase (it); if (p[pArpLatch] > 0.5f) return; } }      // Latch: nochmal druecken loest
+        if (mode && first)
         {
-            const double len = divBeats ((int) p[pArpLen]); arp.index = 0; arp.count = 0; if (! playing) { arp.beat = 0; arp.last = -1; } else { arp.last = Arp::stepAt (arp.beat, len, p[pArpSwing]); if (arp.beat - Arp::onset (arp.last, len, p[pArpSwing]) < 0.35 * len) --arp.last; }      // knapp zu spaet gespielt zaehlt noch zum Schritt
+            const double len = divBeats ((int) p[pArpLen]); const bool run = playing || (mode > 1 && p[pSeqReset] > 0.5f && p[pSeqReset] < 1.5f); if (! run || mode == 1) arp.index = 0;
+            if (! run) { arp.beat = 0; arp.last = -1; } else { arp.last = Arp::stepAt (arp.beat, len, p[pArpSwing]); if (arp.beat - Arp::onset (arp.last, len, p[pArpSwing]) < 0.35 * len) --arp.last; }      // knapp zu spaet gespielt zaehlt noch zum Schritt
+            if (mode == 1) arp.count = 0; else if (p[pSeqReset] < 0.5f) { if (p[pSeqDir] < 5.5f) arp.count = 0; } else if (p[pSeqReset] > 1.5f) arp.count = (int) (grng.uni() * 0.9999f * p[pSeqN]);
         }
-        if (arp.keys.size() < 64) arp.keys.push_back ({ n, vel });
+        if (mode == 0 || mode == 3) { arp.direct[n] = true; playOn (n, vel); return; }
+        if (arp.keys.size() < 64) arp.keys.push_back ({ n, vel }); single = true;
     }
     void noteOff (int n)
     {
@@ -856,7 +937,7 @@ public:
 private:
     std::array<Voice, kVoices> v; std::vector<int> stack; uint64_t clock = 0, newest = 0; bool pedal = false; float gtrav[kOscs] {}; unsigned turn[kOscs] {};
     float sr = 48000, ol[kBlock] {}, or_[kBlock] {}, lastPitch = 60; int pos = kBlock;
-    Effects fx; Arp arp; Lfo glfo[kLfos]; Rng grng; float pk[2] {}, master = 0;
+    Effects fx; Arp arp; Lfo glfo[kLfos]; Komplex gkx; Rng grng; float gp[kParams] {}, lastSrc[kSrc] {}, seqVal[8] {}; bool extVoice = false; int lastMode = 0; bool single = false; float pk[2] {}, master = 0;
 
     static void release (Voice& x) { for (auto& e : x.e) e.off(); }
     void trigger (Voice& x, float vel)
@@ -866,21 +947,35 @@ private:
         for (int o = 0; o < kOscs; ++o) { x.osc[(size_t) o].start (x.rng, p + o * kOscP); x.osc[(size_t) o].zone = set[(size_t) o]->pick (x.note, std::clamp ((int) std::lround (vel * 127), 1, 127), turn[o]++); }
         for (int i = 0; i < kLfos; ++i) { auto& l = x.l[i]; const float f = p[lfo (i, lPhase)]; l.ph = f > 0.999f ? x.rng.uni() : f; l.age = 0; l.old = l.held; l.held = x.rng.next(); }
         for (int i = 0; i < kEnvs; ++i) { if (i) x.e[i] = Env(); x.e[i].on(); }
+        x.kx.start (p, x.krng); x.src[sVel] = x.vel; x.src[sKey] = ((float) x.note - 60) / 48; x.src[sRandom] = x.rnd; x.src[sRandUni] = 0.5f + 0.5f * x.rnd; x.src[sConst] = 1; x.src[sEnvAmp] = 0;
         
     }
     static float hz (float n) { return 440.0f * std::exp2 ((n - 69) / 12); }
 
+    // Ein Slot: Quelle mal Staerke, ein Controller veraendert die Staerke zusaetzlich
+    float slot (int s, const float* src) const { const float* q = p + pSlot0 + s * 3; const float* c = p + pCtl0 + s * 2; return src[(int) q[0]] * (q[2] + (c[0] > 0.5f ? src[(int) c[0]] * c[1] : 0)); }
+    void globals (float* src) const { src[sWheel] = wheel; src[sTouch] = touch; src[sBend] = bend; src[sPedal] = pedal ? 1.0f : 0.0f; src[sExpr] = expr; src[sBreath] = breath; src[sConst] = 1; for (int k = 0; k < 8; ++k) src[sSeq1 + k] = seqVal[k]; }
+    bool extend (float* q, const float* src, bool global) const      // Ziele, die direkt an Reglern drehen
+    {
+        const auto& E = extDst(); const auto& D = defs(); bool any = false; float sum[160]; bool hit[160] {};
+        for (int s = 0; s < kSlots; ++s) { const float* z = p + pSlot0 + s * 3; const int i = (int) z[1] - kDst; if (z[0] < 0.5f || i < 0 || i >= (int) E.size() || E[(size_t) i].global != global) continue; if (! hit[i]) { hit[i] = true; sum[i] = 0; } sum[i] += slot (s, src); any = true; }
+        if (any) for (size_t i = 0; i < E.size(); ++i) if (hit[i]) { const auto& e = E[i]; const auto& d = D[(size_t) e.param]; float& v = q[e.param]; v = std::clamp (e.exp > 0 ? v * std::exp2 (e.exp * sum[i]) : v + (d.hi - d.lo) * sum[i], d.lo, d.hi); }
+        return any;
+    }
+
     void voice (Voice& x, float* L, float* R)
     {
         auto cl01 = [] (float z) { return std::clamp (z, 0.0f, 1.0f); };
+        const float* p = this->p; float own_[kParams]; if (extVoice) { std::copy_n (p, kParams, own_); if (extend (own_, x.src, false)) p = own_; }      // Quellen vom vorigen Block
         const float dT = kBlock / sr, target = (float) x.note; if (p[pGlide] > 0.001f) x.pitch += (target - x.pitch) * (1 - std::exp (-4 * dT / p[pGlide])); else x.pitch = target;
         lastPitch = target;
-        float en[kEnvs], src[kSrc] = {}; for (int i = 0; i < kEnvs; ++i) { const float* q = p + env (i, 0); en[i] = x.e[i].step (q, dT); if (i == 0) { en[0] *= 1 - q[eVel] * (1 - x.vel); en[0] *= en[0]; } }      // Lautstaerke ist quadratisch, auch ueber Velocity
+        float en[kEnvs]; auto& src = x.src; for (int i = 0; i < kEnvs; ++i) { const float* q = p + env (i, 0); en[i] = x.e[i].step (q, dT); if (i == 0) { en[0] *= 1 - q[eVel] * (1 - x.vel); en[0] *= en[0]; } }      // Lautstaerke ist quadratisch, auch ueber Velocity
         auto depth = [&] (int e) { return p[env (e, eAmt)] + p[env (e, eVel)] * x.vel; };           // Amount und Velocity addieren sich
         for (int i = 0; i < kLfos; ++i) { const float* q = p + lfo (i, 0); x.l[i].go (q, dT, x.rng, bpm, playing ? arp.beat : -1.0); if (q[lMode] > 0.5f) { const auto& z = glfo[i]; x.l[i].ph = z.ph; x.l[i].held = z.held; x.l[i].old = z.old; } src[sLfo1 + i] = x.l[i].out (q, x.l[i].age); }
         src[sEnvF1] = en[1]; src[sEnvF2] = en[2]; for (int i = 0; i < 3; ++i) src[sFree1 + i] = en[3 + i] * depth (3 + i);
-        src[sEnvAmp] = en[0]; src[sVel] = x.vel; src[sWheel] = wheel; src[sTouch] = touch; src[sKey] = (x.pitch - 60) / 48; src[sRandom] = x.rnd;
-        float md[kDst] = {}; for (int s = 0; s < kSlots; ++s) { const float* q = p + pSlot0 + s * 3; if (q[0] > 0.5f && q[1] > 0.5f) md[(int) q[1]] += src[(int) q[0]] * q[2]; }
+        src[sEnvAmp] = en[0]; src[sVel] = x.vel; src[sWheel] = wheel; src[sTouch] = touch; src[sKey] = (x.pitch - 60) / 48; src[sRandom] = x.rnd; globals (src);
+        x.kx.go (p, dT, x.krng, bpm, playing ? arp.beat : -1.0); if (p[pKxMode] > 0.5f && p[pKxMode] < 1.5f) { x.kx.ph = gkx.ph; x.kx.n = gkx.n; } src[sKomplex] = x.kx.out (p, pat.data(), dT, x.kx.age);
+        float md[kDst] = {}; for (int s = 0; s < kSlots; ++s) { const float* q = p + pSlot0 + s * 3; if (q[0] > 0.5f && q[1] > 0.5f && q[1] < (float) kDst - 0.5f) md[(int) q[1]] += slot (s, src); }
         auto semis = [] (float m) { return 24 * m * std::abs (m); };
 
         const int route = (int) p[pRouting]; float bus[4][2][kBlock] = {};                  // 0 Filter, 1 Former, 2 direkt, 3 beide (Parallel)
@@ -939,30 +1034,38 @@ private:
         for (int i = 0; i < kBlock; ++i) { x.amp += step; L[i] += bus[2][0][i] * x.amp; R[i] += bus[2][1][i] * x.amp; }
 
         if (! show) return;
+        std::copy_n (src, (int) kSrc, lastSrc); live.komplex = x.kx.ph;
         for (int k = 0; k < 2; ++k) { live.cut[k] = fc[k]; live.res[k] = ls.res[k]; } live.former[0] = da; live.former[1] = dc;
         for (int i = 0; i < kEnvs; ++i) live.env[i] = en[i];
         for (int i = 0; i < kLfos; ++i) live.lfo[i] = x.l[i].ph;
         for (int o = 0; o < kOscs; ++o) { const auto* zn = zone (o, x.osc[(size_t) o].zone); const float N = (float) std::max ((size_t) 1, zn ? zn->s->data.size() : 1); live.zone[o] = (float) x.osc[(size_t) o].zone; live.head2[o] = (float) (x.osc[(size_t) o].spos / N); for (int j = 0; j < Osc::kGrains; ++j) { auto& gr = x.osc[(size_t) o].gr[(size_t) j]; const float w = gr.on && gr.dur > 0 ? gr.age / gr.dur : 0; live.grain[o][j] = (float) gr.pos / N; live.size[o][j] = 4 * w * (1 - w); } }
     }
 
-    void arpeggio()
+    void strike (int n, float v, double dur)
+    {
+        while (n > 127) n -= 12; while (n < 0) n += 12; for (size_t i = 0; i < arp.offs.size(); ++i) if (arp.offs[i].n == n) { arp.offs.erase (arp.offs.begin() + (long) i); playOff (n); break; }
+        playOn (n, std::clamp (v, 0.01f, 1.0f)); if (arp.offs.size() < 200) arp.offs.push_back ({ n, dur });
+    }
+    // Welcher Schritt beim c-ten Mal dran ist, -1 = zu Ende
+    int seqStep (long c, int n) { c = std::max (0l, c); const long k = c % n; switch ((int) p[pSeqDir]) { case 1: return (int) (n - 1 - k); case 2: { const long m = std::max (1, 2 * n - 2), z = c % m; return (int) (z < n ? z : m - z); } case 3: { const long z = c % (2 * n); return (int) (z < n ? z : 2 * n - 1 - z); } case 4: return std::min (n - 1, (int) (grng.uni() * (float) n)); case 5: return c < n ? (int) c : -1; default: return (int) k; } }
+    void newMode (int m) { for (auto& o : arp.offs) playOff (o.n); arp.offs.clear(); arp.keys.clear(); arp.shown = -1; arp.count = 0; lastMode = m; std::fill (seqVal, seqVal + 8, 0.0f); }
+    void autoplay()      // Arpeggiator, Step-Sequencer oder nur Parameterspuren
     {
         const double inc = (double) kBlock / sr * bpm / 60; for (size_t i = 0; i < arp.offs.size();) { if ((arp.offs[i].t -= inc) <= 0) { const int n = arp.offs[i].n; arp.offs.erase (arp.offs.begin() + (long) i); playOff (n); } else ++i; }
-        const bool on = p[pArpOn] > 0.5f; if (! on) { for (auto& o : arp.offs) playOff (o.n); arp.offs.clear(); arp.keys.clear(); arp.shown = -1; } else if (p[pArpLatch] < 0.5f) arp.keys.erase (std::remove_if (arp.keys.begin(), arp.keys.end(), [this] (auto& k) { return ! arp.phys[k.n]; }), arp.keys.end());
-        if (on && ! arp.keys.empty())
+        const int mode = (int) p[pArpOn]; if (mode != lastMode) newMode (mode); if (mode == 0 || mode == 3 || p[pArpLatch] < 0.5f) arp.keys.erase (std::remove_if (arp.keys.begin(), arp.keys.end(), [this] (auto& k) { return ! arp.phys[k.n]; }), arp.keys.end());
+        const double len = divBeats ((int) p[pArpLen]), sw = gp[pArpSwing]; const long st = Arp::stepAt (arp.beat, len, sw); const bool step = st != arp.last;
+        if (mode == 1 && ! arp.keys.empty())
         {
-            const double len = divBeats ((int) p[pArpLen]), sw = p[pArpSwing]; const long st = Arp::stepAt (arp.beat, len, sw);
-            if (st != arp.last)
+            if (step)
             {
-                arp.last = st; const int reset = (int) p[pArpReset]; if (reset && arp.count >= reset) { arp.count = 0; arp.index = 0; } const int L = std::max (1, Arp::length (p)), k = arp.count % L; ++arp.count; arp.shown = k; const float ac = Arp::accent (p, k);
+                arp.last = st; const int reset = (int) p[pArpReset]; if (reset && arp.count >= reset) { arp.count = 0; arp.index = 0; } const int L = std::max (1, Arp::length (p)), k = (int) (arp.count % L); ++arp.count; arp.shown = k; const float ac = Arp::accent (p, k);
                 if (ac > 0.02f)
                 {
                     auto& s = arp.sorted; s.assign (arp.keys.begin(), arp.keys.end()); const int so = (int) p[pArpSort], vm = (int) p[pArpVel]; const float fixed = vm == 1 ? s.front().v : s.back().v;
                     if (so == 1) std::reverse (s.begin(), s.end()); else if (so == 2 || so == 6) std::sort (s.begin(), s.end(), [] (auto& a, auto& b) { return a.n < b.n; }); else if (so == 3) std::sort (s.begin(), s.end(), [] (auto& a, auto& b) { return a.n > b.n; }); else if (so == 4) std::sort (s.begin(), s.end(), [] (auto& a, auto& b) { return a.v != b.v ? a.v < b.v : a.n < b.n; }); else if (so == 5) std::sort (s.begin(), s.end(), [] (auto& a, auto& b) { return a.v != b.v ? a.v > b.v : a.n < b.n; });
-                    const double dur = (Arp::onset (st + 1, len, sw) - Arp::onset (st, len, sw)) * p[pArpGate]; auto hit = [&] (int n, float v)
+                    const double dur = (Arp::onset (st + 1, len, sw) - Arp::onset (st, len, sw)) * gp[pArpGate] + (gp[pArpGate] > 0.995f ? 1.5 * inc : 0); auto hit = [&] (int n, float v)
                     {
-                        while (n > 127) n -= 12; for (size_t i = 0; i < arp.offs.size(); ++i) if (arp.offs[i].n == n) { arp.offs.erase (arp.offs.begin() + (long) i); playOff (n); break; }
-                        playOn (n, std::clamp ((vm ? fixed : v) * (0.35f + 0.65f * ac), 0.01f, 1.0f)); if (arp.offs.size() < 200) arp.offs.push_back ({ n, p[pArpGate] > 0.995f ? dur + 1.5 * inc : dur });      // Gate 100 %: Noten ueberlappen knapp, Mono spielt legato
+                        strike (n, (vm ? fixed : v) * (0.35f + 0.65f * ac), dur);
                     };
                     if (so == 6) { const int root = s[0].n; s.resize (1); auto* q = arp.pick (s, p); const int up = q ? q->n - root : 0; for (auto& k : arp.keys) hit (k.n + up, k.v); }      // Chord: alle Noten zusammen, Algorithm waehlt nur die Oktave
                     else if (auto* q = arp.pick (s, p)) hit (q->n, q->v);
@@ -970,18 +1073,37 @@ private:
                 }
             }
         }
-        else arp.shown = -1;
+        else if (mode >= 2 && (mode == 3 || ! arp.keys.empty()))
+        {
+            const int n = (int) p[pSeqN]; const bool one = p[pSeqDir] > 5.5f, held = mode == 3 && std::any_of (arp.phys, arp.phys + 128, [] (bool z) { return z; });
+            if (one ? single : step && (mode == 2 || held || playing || newest))
+            {
+                arp.last = st; single = false; if (p[pSeqReset] > 0.5f && p[pSeqReset] < 1.5f && ! one) arp.count = playing ? std::max (0l, st) : arp.count; const int k = seqStep (arp.count, n); ++arp.count; arp.shown = k;
+                if (k >= 0)
+                {
+                    for (int j = 0; j < 8; ++j) seqVal[j] = pat[(size_t) sq (qParam + j, k)]; const float gt = pat[(size_t) sq (qGate, k)] * gp[pArpGate], v = pat[(size_t) sq (qVel, k)];
+                    if (mode == 2 && pat[(size_t) sq (qOn, k)] > 0.5f && gt > 0.01f && v > 0.005f)
+                    {
+                        const double dur = (Arp::onset (st + 1, len, sw) - Arp::onset (st, len, sw)) * gt + (gt > 0.995f ? 1.5 * inc : 0); arp.sorted.assign (arp.keys.begin(), arp.keys.end());
+                        for (auto& q : arp.sorted) { int m = q.n + (int) std::lround (pat[(size_t) sq (qPitch, k)]); m = toScale (m, (int) p[pSeqScale], (int) p[pSeqRoot]); strike (m, v * (0.35f + 0.65f * q.v), dur); }
+                    }
+                }
+            }
+        }
+        else { arp.shown = -1; if (step) arp.last = st; }
         arp.beat += inc; live.arpStep = (float) arp.shown;
     }
     void block()
     {
-        arpeggio(); for (int i = 0; i < kLfos; ++i) glfo[i].go (p + lfo (i, 0), kBlock / sr, grng, bpm, playing ? arp.beat : -1.0);
+        extVoice = false; for (int s = 0; s < kSlots; ++s) { const int i = (int) p[pSlot0 + s * 3 + 1] - kDst; if (i >= 0 && p[pSlot0 + s * 3] > 0.5f && i < (int) extDst().size() && ! extDst()[(size_t) i].global) extVoice = true; }
+        if (! newest) globals (lastSrc); std::copy_n (p, kParams, gp); extend (gp, lastSrc, true); if (extVoice) extend (gp, lastSrc, false);
+        autoplay(); gkx.go (gp, kBlock / sr, grng, bpm, playing ? arp.beat : -1.0); for (int i = 0; i < kLfos; ++i) glfo[i].go (gp + lfo (i, 0), kBlock / sr, grng, bpm, playing ? arp.beat : -1.0);
         float L[kBlock] = {}, R[kBlock] = {};
         newest = 0; for (auto& x : v) if (x.active()) newest = std::max (newest, x.age);
         live.on = newest != 0;
         for (int o = 0; o < kOscs; ++o) gtrav[o] = std::fmod (gtrav[o] + travelSpeed (p[osc (o, oM4)]) * kBlock / sr, 6600.0f);       // laeuft fuer alle Noten gemeinsam
         for (size_t i = 0; i < v.size(); ++i) { if (v[i].active()) voice (v[i], L, R); live.voice[i].store (v[i].active() ? v[i].e[0].v : 0, std::memory_order_relaxed); }
-        const float vol = std::pow (10.0f, (p[pMaster] + p[pPatch]) / 20); fx.run (L, R, p, bpm, 0.38f * std::pow (10.0f, p[pPatch] / 20)); live.comp = fx.red; live.fxph[0] = fx.cph; live.fxph[1] = fx.fph; live.fxph[2] = fx.pph; live.fxph[3] = fx.tph;
+        const float vol = std::pow (10.0f, (p[pMaster] + p[pPatch]) / 20); fx.run (L, R, gp, bpm, 0.38f * std::pow (10.0f, p[pPatch] / 20)); live.comp = fx.red; live.fxph[0] = fx.cph; live.fxph[1] = fx.fph; live.fxph[2] = fx.pph; live.fxph[3] = fx.tph;
         for (int i = 0; i < kBlock; ++i)
         {
             const float l = L[i], r = R[i];

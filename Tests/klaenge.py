@@ -317,6 +317,33 @@ P('Bass','Running Nectar',[WF('saw',.85,-12),WF('sqr',.5,-12,5)],('lpsat24',260,
 P('Keys','Tremolo Tines',[KP('epiano',[.3,0,0,0,.3],.85)],a=(.002,2,.3,.35,.6),fx='rm .18',fx1=9,tr_dp=.55,tr_rt=4.8,tr_ph=1,fx2=1,ph_mx=.3,ph_rt=.25,ph_fb=.2)
 P('Lead','Flanged Drone',[WF('saw',.8,n=3,det=.3),WF('saw',.6,-12)],('lp24',3200,.2,.1,.3),(.01,.8,.5,.3),(.005,1,.95,.25,.4),VIB,V,'dm .25 df .4 rm .2',glide=.05,fx1=4,dr_ty=1,dr_am=.35,dr_mx=.6,fx4=2,fl_mx=.45,fl_rt=.12,fl_fb=.6,dl_l=9,**DLY,**MONO)
 P('Pad','Pulsing Meadow',[WT('draw',.4,.8,uni=3,det=.3,spr=1),WF('saw',.45,n=3,det=.35,spr=1)],('lp24',1500,.2,.08,.3),(1,3,.6,2),(.8,3,.95,2.4),'l1>vca:-.55 l2>cut1:.08',{1:('down',6),2:('sine',.1)},'cho .4 dm .25 df .5 rm .4',lfo1_sy=1,lfo1_dv=7,lfo1_md=1,ch_st=2,rv_md=.4,rv_co=.2,dl_l=9,**DLY)
+# 0.13: Step-Sequencer, Komplex-Modulator, Effekte als Ziel
+SRC.update(kx=18,ped=20,s1=25,s2=26,s3=27); DST.update(bril=36,adec=55,phc=101,dram=112,dly=114,dfb=115,rev=118,sgate=134,kbl=91)
+def SQ(note,vel=None,gate=None,**par):
+    """note: Tonhoehen, None = stumm; vel, gate: Werte; p1..p8: Parameterspuren"""
+    v=dict(arp=2,sq_n=len(note))
+    for i,n in enumerate(note,1):
+        if n is None: v[f'sq3_{i}']=0
+        elif n: v[f'sq0_{i}']=n
+    for k,l in((1,vel),(2,gate)):
+        for i in range(len(note) if l else 0): v[f'sq{k}_{i+1}']=l[i%len(l)]
+    for k,l in par.items():
+        for i in range(len(note)): v[f'sq{3+int(k[1:])}_{i+1}']=l[i%len(l)]
+    return v
+def KX(a,b=None,**k):
+    v=dict(kx_na=len(a),**k)
+    for c,l in(('a',a),('b',b or [])):
+        for i,x in enumerate(l,1): v[f'kx{c}_{i}']=x
+    if b: v['kx_nb']=len(b)
+    return v
+P('Bass','Sequenced Nectar',[WF('saw',.85,-12),WF('sqr',.45,-12)],('lp24',190,.5,.3,.3),(.001,.22,0,.15,.12),(.001,.6,.6,.08,.5),'s1>cut1:.25',fx='dm .12 df .35 rm .05',**SQ([0,0,12,None,0,3,None,-2,0,0,12,7,None,0,10,12],[1,.6,.8,.6],[.5,.5,.9,.5],p1=[0,.4,-.3,.7,.1,-.5,.9,.2]),dl_l=7,**DLY,**MONO)
+P('Motion','Polar Sequence',[WT('glass',.3,.85,uni=2,det=.2),WF('tri',.5,-12)],('lp24',2400,.2,.15,.35),(.001,.4,.1,.3,.15),(.001,.8,.2,.3,.5),'s1>o10:.5 s2>rev:.5 whl>cut1:.3',fx='dm .3 df .5 rm .12',**SQ([0,7,12,15,19,12,10,7,0,7,14,17,22,14,10,5],[.9,.6,.7,.6],p1=[-.5,0,.5,1,.3,-.2],p2=[0,0,0,1,0,0,.6,0]),dl_l=9,**DLY)
+P('Motion','Tape Runner',[X(PT(.2,.9,n=3,len=.4,spread=.1,jit=.1),gatk=.05)],('lp24',5000,.15,0,.3),None,(.001,1,.6,.3,.5),'s1>o10:.6 s2>dly:.5',fx='df .55 rm .2',**SQ([0,0,None,0,-5,None,7,0,0,12,None,0,3,None,-2,0],[1,.6,.8],[.4,.8,.3],p1=[-.5,.3,.9,-.2,.6,-.8,.1],p2=[0,0,0,0,1,0,0,.7]),arp_sw=.56,dl_l=9,**DLY)
+P('Pad','Drawn Weather',[WT('vowel',.4,.8,uni=4,det=.3,spr=1),WF('saw',.4,-12,n=3,det=.3)],('lp24',1500,.25,0,.3),None,(1.1,3,.95,2.6),'kx>cut1:.16 kx>o10:.3 l1>kbl:.5',{1:('sine',.03)},'cho .3 rs .88 rm .4',**KX([.1,.5,.35,.9,.6,.2,.75,.4,.05,.6,.3,.8],[.9,.2,.7,.1,.5],kx_rt=.06,kx_en=.25,kx_sl=.35,kx_bl=.4))
+P('Pluck','Drawn Envelope',[WF('saw',.8,n=2,det=.2),WT('peak',.3,.5,12)],('lp24',300,.35,0,.35),None,(.001,1.8,.0,.5,.5),'kx>cut1:.55',fx='cho .15 dm .22 df .4 rm .22',**KX([1,.35,.6,.2,.45,.1,.25,0],kx_md=2,kx_rt=1.4),dl_l=9,**DLY)
+P('Motion','Phase Garden',[WF('saw',.75,n=4,det=.35,spr=1),WF('sqr',.4,-12)],('lp24',3000,.1,0,.3),None,(.02,1,1,.6,.4),'kx>phc:.6 vel>dram:.2',fx='rm .25 dm .2 df .45',**KX([.1,.9,.3,.7,.2,1,.5,.6],kx_md=1,kx_sy=1,kx_dv=17,kx_sl=.25),fx1=1,ph_dp=0,ph_fb=.65,ph_mx=.5,ph_st=2,fx4=4,dr_am=.2,dr_mx=.4,dl_l=9,**DLY)
+P('Lead','Pedal Hall',[WF('saw',.8,n=2,det=.2),WF('saw',.5,-12)],('lp24',2600,.2,.12,.35),(.002,.7,.4,.3,.12),(.004,1,.95,.25,.4),VIB+'ped>rev:.45 ped>dfb:.3 at>cut1:.15',V,'cho .15 dm .2 df .35 rm .1',glide=.05,dl_l=9,**DLY,**MONO)
+P('Drums & FX','Sequenced Kit',[X(WF('sine',.95,-24),rst=1),WF('white',.4,warp=.7)],('lp24',9000,.1,0,0),None,(.001,.35,0,.1,.4),'e1>pit:.55 s1>o2lvl:.8 s2>adec:.35',e={1:(.001,.12,0,.1)},fx='dm .08 df .3 rm .08',**SQ([0,24,19,24,0,24,0,24,0,24,19,24,0,0,19,22],[1,.45,.8,.45],[1],p1=[-.5,1,.6,1,-.5,1,-.5,1,-.5,1,.7,1,-.5,-.5,.7,1],p2=[.3,-1,-.2,-1,.3,-.9,.2,-.6]),dl_l=7,**DLY)
 # Angeschlagene Klaenge: jeder Anschlag beginnt in derselben Phase
 for c,_,v in ALL:
     if c not in('Pad','Atmo','Strings','Motion'):

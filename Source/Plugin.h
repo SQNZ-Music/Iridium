@@ -48,6 +48,13 @@ public:
     void kernelEdited() { updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); }
     std::atomic<juce::uint32> kver { 1 }, setCount { 0 };      // setCount: ganze Vorlage oder neuer Klang, die Oberflaeche baut sich neu auf
 
+    // Sequencer-Schritte und Komplex-Kurven, ebenfalls ausserhalb der Host-Parameter
+    float pget (int i) const { return pattern[(size_t) i].load (std::memory_order_relaxed); }
+    void pset (int i, float v) { pattern[(size_t) i].store (juce::jlimit (osmia::patLo (i), osmia::patHi (i), v), std::memory_order_relaxed); pver.fetch_add (1, std::memory_order_release); }
+    void setPattern (const osmia::Pattern& p) { for (int i = 0; i < osmia::kPatN; ++i) pattern[(size_t) i].store (p[(size_t) i], std::memory_order_relaxed); pver.fetch_add (1, std::memory_order_release); }
+    osmia::Pattern getPattern() const { osmia::Pattern p; for (int i = 0; i < osmia::kPatN; ++i) p[(size_t) i] = pget (i); return p; }
+    std::atomic<juce::uint32> pver { 1 }; std::atomic<int> recStep { -1 };      // recStep: naechster Schritt der Aufnahme, -1 = aus
+
     juce::AudioProcessorValueTreeState state;
     juce::MidiKeyboardState keys;
     std::atomic<int> voices { 0 }; std::atomic<float> tempoNow { 120 }; std::atomic<bool> hostTempo { false };
@@ -56,7 +63,9 @@ public:
 
 private:
     void apply (const std::map<juce::String, float>&);
-    std::array<std::array<std::atomic<float>, osmia::kPatch>, osmia::kOscs> kernel; juce::uint32 kseen = 0;
+    std::array<std::array<std::atomic<float>, osmia::kPatch>, osmia::kOscs> kernel; juce::uint32 kseen = 0, pseen = 0; std::array<std::atomic<float>, osmia::kPatN> pattern;
+    juce::ValueTree patternTree() const;
+    void readPattern (const juce::ValueTree&);
     juce::ValueTree kernelTree() const;
     void readKernel (const juce::ValueTree&);
     juce::ValueTree assetTree() const;
