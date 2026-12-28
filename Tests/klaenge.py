@@ -350,6 +350,20 @@ for c,_,v in ALL:
         for i in(1,2,3):
             if v.get(f'osc{i}_mode')==1 and v[f'osc{i}_m1']==0: v[f'osc{i}_rst']=1
 
+# 0.14: Doppelklaenge. Zwei Klaenge von oben mit Lautstaerke, Pan, Transponierung und Bereich
+def LY(name,a,b,**k):
+    ix={n:i+1 for i,(_,n,_) in enumerate(ALL)}
+    ALL.append(('Layer',name,dict(ly1=ix[a],ly2=ix[b],**{'ly_'+q:z for q,z in dict(dict(mode=1),**k).items()})))
+SPLIT=dict(mode=2,hi1=54,lo2=55)
+LY('Bass and Keys','Deep Tenant','Tremolo Tines',**SPLIT)
+LY('Nectar and Lead','Running Nectar','Pedal Hall',**SPLIT,vol2=-2)
+LY('Pad with Glass','Quantum Veil','Glass Exciter',vol1=-2,vol2=-4)
+LY('Sequence over Pad','Polar Sequence','Drawn Weather',vol1=-3,vol2=-3)
+LY('Twin Meadow','Pulsing Meadow','Night Meadow',vol1=-3,vol2=-4,pan1=-.35,pan2=.35)
+LY('Arp and Strings','Glass Sequence','Chamber Bows',vol1=-2,vol2=-4)
+LY('Octave Colony','Wide Saws','Kernel Carillon',vol1=-2,vol2=-7,tr2=12)
+LY('Kit and Bass','Sequenced Kit','Sequenced Nectar',mode=2,hi1=59,lo2=60,tr1=12,tr2=-24,vol1=-1)
+
 assert len({n for _,n,_ in ALL})==len(ALL)
 if __name__=='__main__':
     tr={}

@@ -17,7 +17,7 @@ int main (int argc, char** argv)
     const auto& D = defs(); const char* dump = argc > 1 ? argv[1] : nullptr;
     for (auto& q : presets())
     {
-        if (dump && q.name != dump) continue;
+        if ((dump && q.name != dump) || q.cat == "Layer") continue;
         static Engine* e = nullptr; delete e; e = new Engine; std::map<std::string, float> v; for (auto& [k, x] : q.v) v[k] = x;
         for (size_t i = 0; i < D.size(); ++i) { const auto& d = D[i]; float def = d.def; if (d.id.rfind ("osc", 0) == 0) { const auto m = v.find (d.id.substr (0, 5) + "mode"); const int mode = m == v.end() ? 0 : (int) m->second; if (d.id.size() == 7 && d.id[5] == 'm') def = macroDefault (mode, d.id[6] - '0'); if (d.id.substr (5) == "warp") def = jitterDefault (mode); }
             const auto it = v.find (d.id); if (it != v.end() && (it->second < d.lo - 1e-4f || it->second > d.hi + 1e-4f)) std::fprintf (stderr, "BEREICH %s %s %g\n", q.name.c_str(), d.id.c_str(), it->second); e->p[i] = std::clamp (it == v.end() ? def : it->second, d.lo, d.hi); }

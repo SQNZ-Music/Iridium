@@ -3,11 +3,18 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Import.h"
 
-class OsmiaProcessor : public juce::AudioProcessor
+// Ein zweites, inneres Exemplar traegt Layer 2. Host-Parameter und Automation gehoeren zu Layer 1.
+class OsmiaProcessor : public juce::AudioProcessor, private juce::AudioProcessorListener
 {
 public:
-    OsmiaProcessor();
-    void prepareToPlay (double rate, int) override { engine.prepare (rate); }
+    explicit OsmiaProcessor (OsmiaProcessor* owner = nullptr);
+    ~OsmiaProcessor() override;
+    void prepareToPlay (double rate, int) override;
+    OsmiaProcessor& layer (int i) { return i && second ? *second : *this; }
+    OsmiaProcessor& main() { return root ? *root : *this; }
+    int layerMode() const { return (int) raw[osmia::pLyMode]->load(); }
+    void keepLayers() { main().state.state.setProperty ("combo", false, nullptr); }      // ab jetzt tauscht Laden nur den gewaehlten Layer
+    void copyLayer (bool swap);                                // Layer 1 nach 2, oder tauschen
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& l) const override { return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo(); }
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -45,7 +52,7 @@ public:
     void kset (int o, int i, float v) { kernel[(size_t) o][(size_t) i].store (v, std::memory_order_relaxed); kver.fetch_add (1, std::memory_order_release); }
     void setPatch (int o, const osmia::KPatch&);
     osmia::KPatch getPatch (int o) const { osmia::KPatch p; for (int i = 0; i < osmia::kPatch; ++i) p[(size_t) i] = kget (o, i); return p; }
-    void kernelEdited() { updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true)); }
+    void kernelEdited() { main().updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged (true)); }
     std::atomic<juce::uint32> kver { 1 }, setCount { 0 };      // setCount: ganze Vorlage oder neuer Klang, die Oberflaeche baut sich neu auf
 
     // Sequencer-Schritte und Komplex-Kurven, ebenfalls ausserhalb der Host-Parameter
@@ -62,6 +69,14 @@ public:
     double rate() const { return getSampleRate() > 0 ? getSampleRate() : 48000.0; }
 
 private:
+    OsmiaProcessor* root = nullptr; std::unique_ptr<OsmiaProcessor> second; bool layered = false; juce::AudioBuffer<float> aux; juce::MidiBuffer mid1, mid2; float gain[2][2] { { 1, 1 }, { 1, 1 } }; std::atomic<bool> hush { false }; juce::int8 sent[2][128];
+    void part (juce::AudioBuffer<float>&, const juce::MidiBuffer&);      // ein Layer
+    juce::ValueTree makeTree(); void readTree (juce::ValueTree);
+    void putParam (const juce::String& id, float v); void leaveCombo();
+    void writeSound (juce::XmlElement&); void readSound (const juce::XmlElement&);
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged (juce::AudioProcessor*, const juce::AudioProcessorListener::ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override { kernelEdited(); }
     void apply (const std::map<juce::String, float>&);
     std::array<std::array<std::atomic<float>, osmia::kPatch>, osmia::kOscs> kernel; juce::uint32 kseen = 0, pseen = 0; std::array<std::atomic<float>, osmia::kPatN> pattern;
     juce::ValueTree patternTree() const;

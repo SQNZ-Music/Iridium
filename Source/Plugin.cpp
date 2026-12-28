@@ -9,6 +9,7 @@ static AudioProcessorValueTreeState::ParameterLayout makeLayout()
     {
         const ParameterID id { d.id, 1 };
         if (d.type == 2) { StringArray c; for (auto& s : d.choices) c.add (s); l.add (std::make_unique<AudioParameterChoice> (id, d.name, c, (int) d.def)); }
+        else if (d.id.rfind ("ly_lo", 0) == 0 || d.id.rfind ("ly_hi", 0) == 0) l.add (std::make_unique<AudioParameterInt> (id, d.name, (int) d.lo, (int) d.hi, (int) d.def, AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return MidiMessage::getMidiNoteName (v, true, true, 3); }).withValueFromStringFunction ([] (const String& t) { for (int k = 0; k < 128; ++k) if (MidiMessage::getMidiNoteName (k, true, true, 3).equalsIgnoreCase (t.trim())) return k; return t.getIntValue(); })));
         else if (d.type == 1) l.add (std::make_unique<AudioParameterInt> (id, d.name, (int) d.lo, (int) d.hi, (int) d.def));
         else
         {
@@ -45,12 +46,17 @@ static AudioProcessorValueTreeState::ParameterLayout makeLayout()
     return l;
 }
 
-OsmiaProcessor::OsmiaProcessor()
+OsmiaProcessor::OsmiaProcessor (OsmiaProcessor* owner)
     : AudioProcessor (BusesProperties().withOutput ("Output", AudioChannelSet::stereo(), true)), state (*this, nullptr, "OSMIA", makeLayout())
 {
     for (size_t i = 0; i < raw.size(); ++i) raw[i] = state.getRawParameterValue (osmia::defs()[i].id);
     for (int o = 0; o < osmia::kOscs; ++o) setPatch (o, osmia::templatePatch (1));
-    setPattern (osmia::initPattern());
+    setPattern (osmia::initPattern()); root = owner; for (auto& a : sent) for (auto& z : a) z = -1; if (root == nullptr) { second = std::make_unique<OsmiaProcessor> (this); second->addListener (this); }
+}
+OsmiaProcessor::~OsmiaProcessor() { if (second) second->removeListener (this); }
+void OsmiaProcessor::prepareToPlay (double rate, int block)
+{
+    engine.prepare (rate); aux.setSize (2, jmax (block, 4096)); mid1.ensureSize (4096); mid2.ensureSize (4096); if (second) { second->setPlayConfigDetails (0, 2, rate, block); second->prepareToPlay (rate, block); }
 }
 
 void OsmiaProcessor::midi (const MidiMessage& m)
@@ -75,10 +81,38 @@ void OsmiaProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& mid)
 {
     ScopedNoDenormals nd;
     const int n = buf.getNumSamples();
-    keys.processNextMidiBuffer (mid, 0, n, true);
+    keys.processNextMidiBuffer (mid, 0, n, true); auto val = [this] (int id) { return raw[(size_t) id]->load (std::memory_order_relaxed); };
+    const int mode = layerMode(); const bool two = mode > 0 && second != nullptr && buf.getNumChannels() >= 2; if (two != layered) { const SpinLock::ScopedTryLockType tl (lock); if (tl.isLocked()) { engine.allOff(); for (auto& a : sent) for (auto& z : a) z = -1; layered = two; if (! two) second->hush = true; } }      // Umschalten beendet klingende Noten
+    if (! two) { part (buf, mid); if (second && second->hush.load()) { const SpinLock::ScopedTryLockType tl (second->lock); if (tl.isLocked()) { second->engine.silence(); second->hush = false; second->voices = 0; } } return; }
+
+    // Noten nach Bereich verteilen. Note-Off geht immer an beide, damit nichts haengt, wenn sich ein Bereich aendert.
+    mid1.clear(); mid2.clear(); const int ctl = (int) val (osmia::pLyCtl), tr[2] = { (int) val (osmia::pLyTr1), (int) val (osmia::pLyTr2) };
+    for (const auto e : mid)
+    {
+        const auto m = e.getMessage(); MidiBuffer* out[2] = { &mid1, &mid2 };
+        for (int k = 0; k < 2; ++k)
+        {
+            if (m.isNoteOn()) { const int q = m.getNoteNumber(); if (mode == 2 && (q < (int) val (k ? osmia::pLyLo2 : osmia::pLyLo1) || q > (int) val (k ? osmia::pLyHi2 : osmia::pLyHi1))) continue; const int z = jlimit (0, 127, q + tr[k]); sent[k][q] = (int8) z; out[k]->addEvent (MidiMessage::noteOn (m.getChannel(), z, m.getVelocity()), e.samplePosition); }
+            else if (m.isNoteOff()) { auto& z = sent[k][m.getNoteNumber()]; if (z >= 0) { out[k]->addEvent (MidiMessage::noteOff (m.getChannel(), z), e.samplePosition); z = -1; } }      // auch nach geaenderter Transponierung die richtige Taste
+            else if (ctl == 0 || ctl == k + 1 || m.isAllNotesOff() || m.isAllSoundOff()) out[k]->addEvent (m, e.samplePosition);
+        }
+    }
+    if (aux.getNumSamples() < n) aux.setSize (2, n); AudioBuffer<float> b (aux.getArrayOfWritePointers(), 2, n); second->setPlayHead (getPlayHead()); part (buf, mid1); second->part (b, mid2);
+    for (int c = 0; c < 2; ++c)
+    {
+        float* d = buf.getWritePointer (c); const float* s = b.getReadPointer (c); auto want = [&] (int k) { const float pan = val (k ? osmia::pLyPan2 : osmia::pLyPan1), db = val (k ? osmia::pLyVol2 : osmia::pLyVol1); return db <= -47.9f ? 0.0f : Decibels::decibelsToGain (db) * (c ? jmin (1.0f, 1 + pan) : jmin (1.0f, 1 - pan)); };
+        const float w0 = want (0), w1 = want (1); for (int i = 0; i < n; ++i) { gain[0][c] += (w0 - gain[0][c]) * 0.003f; gain[1][c] += (w1 - gain[1][c]) * 0.003f; d[i] = osmia::Engine::lim (d[i] * gain[0][c] + s[i] * gain[1][c]); }
+    }
+}
+
+void OsmiaProcessor::part (AudioBuffer<float>& buf, const MidiBuffer& mid)
+{
+    const int n = buf.getNumSamples(); auto& top = main();
     const SpinLock::ScopedTryLockType tl (lock);
     if (! tl.isLocked() || buf.getNumChannels() < 2) { buf.clear(); return; }
     for (size_t i = 0; i < raw.size(); ++i) engine.p[i] = raw[i]->load (std::memory_order_relaxed);
+    if (root) for (int k : { (int) osmia::pMaster, (int) osmia::pBpm }) engine.p[k] = top.raw[(size_t) k]->load (std::memory_order_relaxed);
+    engine.open = top.layered; engine.maxVoices = top.layered ? (int) top.raw[root ? osmia::pLyVoc2 : osmia::pLyVoc1]->load (std::memory_order_relaxed) : osmia::kVoices;
     if (const auto v = kver.load (std::memory_order_acquire); v != kseen) { kseen = v; for (size_t o = 0; o < kernel.size(); ++o) for (size_t i = 0; i < (size_t) osmia::kPatch; ++i) engine.kp[o][i] = kernel[o][i].load (std::memory_order_relaxed); }
     if (const auto v = pver.load (std::memory_order_acquire); v != pseen) { pseen = v; for (size_t i = 0; i < pattern.size(); ++i) engine.pat[i] = pattern[i].load (std::memory_order_relaxed); }
     {   // Tempo vom Host, sonst der eigene Regler
@@ -101,16 +135,27 @@ void OsmiaProcessor::apply (const std::map<String, float>& v)
 {
     for (auto& d : osmia::defs())
     {
-        if (d.id == "vol" || d.id == "bpm") continue;
+        if (d.id == "vol" || d.id == "bpm" || d.id.rfind ("ly_", 0) == 0) continue;
         auto* p = state.getParameter (d.id); const auto it = v.find (d.id); const float x = p->convertTo0to1 (it == v.end() ? d.def : it->second);
         if (std::abs (x - p->getValue()) < 1e-7f) continue;
         p->beginChangeGesture(); p->setValueNotifyingHost (x); p->endChangeGesture();
     }
 }
 
+void OsmiaProcessor::putParam (const String& id, float v) { auto* z = state.getParameter (id); z->beginChangeGesture(); z->setValueNotifyingHost (z->convertTo0to1 (v)); z->endChangeGesture(); }
+// Nach einem fertigen Doppelklang ersetzt ein einfacher Klang wieder alles, solange man die Layer nicht selbst angefasst hat
+void OsmiaProcessor::leaveCombo() { if (root == nullptr && (bool) state.state["combo"]) { for (auto& d : osmia::defs()) if (d.id.rfind ("ly_", 0) == 0) putParam (d.id, d.def); state.state.setProperty ("combo", false, nullptr); } }
+
 void OsmiaProcessor::loadPreset (int index)
 {
     if (! isPositiveAndBelow (index, (int) presets().size())) return;
+    if (const auto& q = presets()[(size_t) index]; q.cat == "Layer")      // Doppelklang aus zwei Werksklaengen
+    {
+        auto& m = main(); std::map<String, float> v; for (auto& [k, x] : q.v) v[k] = x; m.state.state.setProperty ("combo", false, nullptr); m.loadPreset ((int) v["ly1"]); m.second->loadPreset ((int) v["ly2"]);
+        for (auto& d : osmia::defs()) if (d.id.rfind ("ly_", 0) == 0) { const auto it = v.find (d.id); m.putParam (d.id, it == v.end() ? d.def : it->second); }
+        for (auto* p : { &m, m.second.get() }) { p->state.state.setProperty ("preset", String (q.name), nullptr); p->state.state.setProperty ("user", false, nullptr); } m.state.state.setProperty ("combo", true, nullptr); return;
+    }
+    leaveCombo();
     const auto& q = presets()[(size_t) index]; std::map<String, float> v; for (auto& [k, x] : q.v) v[k] = x;
     for (int o = 1; o <= osmia::kOscs; ++o)                  // Klangregler: Standard der gewaehlten Synthese
     {
@@ -138,18 +183,40 @@ bool OsmiaProcessor::saveUser (const String& name, const String& category)
 {
     const auto n = name.trim(); const auto f = userFile (n);
     if (n.isEmpty() || f.getFileNameWithoutExtension().isEmpty() || ! presetFolder().createDirectory()) return false;
-    XmlElement x ("OSMIA_PRESET"); x.setAttribute ("version", 1); x.setAttribute ("name", n); x.setAttribute ("category", category);
-    for (auto& d : osmia::defs()) if (d.id != "vol") { auto* e = x.createNewChildElement ("P"); e->setAttribute ("id", String (d.id)); e->setAttribute ("v", (double) state.getRawParameterValue (d.id)->load()); }
+    if (root) return root->saveUser (name, category);         // ein Klang umfasst immer beide Layer
+    XmlElement x ("OSMIA_PRESET"); x.setAttribute ("version", 1); x.setAttribute ("name", n); x.setAttribute ("category", category); writeSound (x);
+    if (layerMode() > 0)
+    {
+        auto* l = x.createNewChildElement ("LAYERS"); for (auto& d : osmia::defs()) if (d.id.rfind ("ly_", 0) == 0) l->setAttribute (Identifier (String (d.id)), (double) state.getRawParameterValue (d.id)->load());
+        auto* q = x.createNewChildElement ("LAYER2"); for (auto* a : { "preset" }) q->setAttribute ("name", second->state.state[a].toString()); second->writeSound (*q); l->setAttribute ("name1", state.state["preset"].toString());
+    }
+    if (! x.writeTo (f)) return false;                       // schreibt erst in eine Nebendatei und tauscht dann
+    state.state.setProperty ("preset", n, nullptr); state.state.setProperty ("user", true, nullptr); if (layerMode() > 0) { second->state.state.setProperty ("preset", n, nullptr); second->state.state.setProperty ("user", true, nullptr); } return true;
+}
+
+void OsmiaProcessor::writeSound (XmlElement& x)
+{
+    for (auto& d : osmia::defs()) if (d.id != "vol" && d.id.rfind ("ly_", 0) != 0) { auto* e = x.createNewChildElement ("P"); e->setAttribute ("id", String (d.id)); e->setAttribute ("v", (double) state.getRawParameterValue (d.id)->load()); }
     x.addChildElement (kernelTree().createXml().release());
     if (const auto t = patternTree(); t.getNumProperties()) x.addChildElement (t.createXml().release());
     if (const auto s = assetTree(); s.isValid()) x.addChildElement (s.createXml().release());
-    if (! x.writeTo (f)) return false;                       // schreibt erst in eine Nebendatei und tauscht dann
-    state.state.setProperty ("preset", n, nullptr); state.state.setProperty ("user", true, nullptr); return true;
 }
 
 bool OsmiaProcessor::loadUser (const File& f)
 {
     const auto x = parseXML (f); if (x == nullptr || ! x->hasTagName ("OSMIA_PRESET")) return false;
+    const auto name = x->getStringAttribute ("name", f.getFileNameWithoutExtension()); auto mark = [&] (OsmiaProcessor& p) { p.state.state.setProperty ("preset", name, nullptr); p.state.state.setProperty ("user", true, nullptr); };
+    if (auto* q = x->getChildByName ("LAYER2"))               // Doppelklang: ersetzt beide Layer samt Aufteilung
+    {
+        auto& m = main(); m.readSound (*x); m.second->readSound (*q); if (auto* l = x->getChildByName ("LAYERS")) for (auto& d : osmia::defs()) if (d.id.rfind ("ly_", 0) == 0 && l->hasAttribute (Identifier (String (d.id)))) { auto* z = m.state.getParameter (d.id); const double v = l->getDoubleAttribute (Identifier (String (d.id))); if (std::isfinite (v)) { z->beginChangeGesture(); z->setValueNotifyingHost (z->convertTo0to1 ((float) v)); z->endChangeGesture(); } }
+        mark (m); mark (*m.second); m.state.state.setProperty ("combo", true, nullptr); return true;
+    }
+    leaveCombo(); readSound (*x); mark (*this); return true;
+}
+
+void OsmiaProcessor::readSound (const XmlElement& xml)
+{
+    const auto* x = &xml;
     std::map<String, float> v; for (auto* e : x->getChildWithTagNameIterator ("P")) { const float z = (float) e->getDoubleAttribute ("v"); if (std::isfinite (z)) v[e->getStringAttribute ("id")] = z; }
     for (int o = 1; o <= osmia::kOscs; ++o)                   // vor 0.10 begann eine einzelne Welle immer in Phase 0
         if (const auto id = "osc" + String (o) + "_"; v.count (id + "rst") == 0 && v[id + "m1"] < 0.001f) v[id + "rst"] = 1;
@@ -161,7 +228,6 @@ bool OsmiaProcessor::loadUser (const File& f)
         setPatch (o, osmia::legacyPatch (q)); for (int j = 0; j < osmia::kMacros; ++j) v[id + "m" + String (j)] = q[j];
     }
     auto part = [&] (const char* n) { auto* c = x->getChildByName (n); return c ? ValueTree::fromXml (*c) : ValueTree(); }; readPattern (part ("PATTERN")); readAssets (part ("ASSETS"), part ("SAMPLE"), v.count ("root") ? (int) v["root"] : 57); apply (v);
-    state.state.setProperty ("preset", x->getStringAttribute ("name", f.getFileNameWithoutExtension()), nullptr); state.state.setProperty ("user", true, nullptr); return true;
 }
 
 void OsmiaProcessor::setSet (int o, Set s)
@@ -308,17 +374,29 @@ void OsmiaProcessor::readAssets (const ValueTree& t, const ValueTree& alt, int a
     for (int o = 0; o < osmia::kOscs; ++o) { if (sets[(size_t) o] != ns[(size_t) o]) setSet (o, ns[(size_t) o]); if (tables[(size_t) o] != nt[(size_t) o]) setTable (o, nt[(size_t) o]); }
 }
 
+ValueTree OsmiaProcessor::makeTree()
+{
+    auto t = state.copyState(); for (auto* n : { "SAMPLE", "ASSETS", "PATTERN", "KERNEL", "LAYER2" }) t.removeChild (t.getChildWithName (n), nullptr);
+    if (const auto s = assetTree(); s.isValid()) t.appendChild (s, nullptr); t.appendChild (kernelTree(), nullptr); t.appendChild (patternTree(), nullptr); return t;
+}
 void OsmiaProcessor::getStateInformation (MemoryBlock& out)
 {
-    auto t = state.copyState(); for (auto* n : { "SAMPLE", "ASSETS" }) t.removeChild (t.getChildWithName (n), nullptr);
-    if (const auto s = assetTree(); s.isValid()) t.appendChild (s, nullptr);
-    t.appendChild (kernelTree(), nullptr); t.removeChild (t.getChildWithName ("PATTERN"), nullptr); t.appendChild (patternTree(), nullptr);
+    auto t = makeTree(); if (second) { ValueTree q ("LAYER2"); q.appendChild (second->makeTree(), nullptr); t.appendChild (q, nullptr); }
     MemoryOutputStream os (out, false); t.writeToStream (os);
 }
-
 void OsmiaProcessor::setStateInformation (const void* data, int size)
 {
-    auto t = ValueTree::readFromData (data, (size_t) size);
+    auto t = ValueTree::readFromData (data, (size_t) size); if (! t.hasType (state.state.getType())) return;
+    const auto q = t.getChildWithName ("LAYER2"); t.removeChild (q, nullptr); readTree (t); if (second && q.getNumChildren() > 0) { auto c = q.getChild (0).createCopy(); second->readTree (c); }
+}
+void OsmiaProcessor::copyLayer (bool swap)
+{
+    if (! second) return; auto a = makeTree(), b = second->makeTree(); auto keep = [&] (ValueTree& t, OsmiaProcessor& p) { for (auto& d : osmia::defs()) if (d.id.rfind ("ly_", 0) == 0 || d.id == "vol" || d.id == "bpm") if (auto c = t.getChildWithProperty ("id", String (d.id)); c.isValid()) c.setProperty ("value", (double) p.state.getRawParameterValue (d.id)->load(), nullptr); };
+    keep (a, *second); keep (b, *this); second->readTree (a); if (swap) readTree (b); kernelEdited();
+}
+
+void OsmiaProcessor::readTree (ValueTree t)
+{
     if (! t.hasType (state.state.getType())) return;
     { const auto a = t.getChildWithName ("ASSETS"), c = t.getChildWithName ("SAMPLE"), q = t.getChildWithProperty ("id", "root"); readAssets (a, c, q.isValid() ? (int) q["value"] : 57); for (auto& z : { a, c, q }) t.removeChild (z, nullptr); }
     { const auto q = t.getChildWithName ("PATTERN"); readPattern (q); t.removeChild (q, nullptr); }

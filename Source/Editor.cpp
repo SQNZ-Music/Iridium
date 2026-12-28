@@ -168,7 +168,7 @@ struct PKnob : Component
     { const bool on = s.isMouseOverOrDragging() && id >= 0; g.setColour (on ? col : cream); g.setFont (font (13, on)); g.drawText (on ? (text ? text() : pr.state.getParameter (def (id).id)->getCurrentValueAsText()) : name, 0, getHeight() - 17, getWidth(), 16, Justification::centred, false); }
 };
 
-enum Page { pgOsc1, pgOsc2, pgOsc3, pgFilter, pgEnv, pgLfo, pgMatrix, pgFx, pgArp, pgSounds };
+enum Page { pgOsc1, pgOsc2, pgOsc3, pgFilter, pgEnv, pgLfo, pgMatrix, pgFx, pgArp, pgLayer, pgSounds };
 String u8 (const char* t) { return String::fromUTF8 (t); }
 
 //==============================================================================
@@ -463,6 +463,28 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
         if (start && e.getNumberOfClicks() > 1) return; hover = jlimit (0, n - 1, roundToInt (x)); pr.pset (kx (grab, hover), (b.getBottom() - e.position.y) / b.getHeight());
     }
     bool bending = false;
+
+    //--- Layer: Tastaturbereiche beider Layer
+    std::function<void (int)> pickLayer; int lgrab = 0;
+    float lget (int p) const { return pr.main().state.getRawParameterValue (def (p).id)->load(); }
+    void lset (int p, float v) { auto& q = *pr.main().state.getParameter (def (p).id); q.setValueNotifyingHost (q.convertTo0to1 (v)); }
+    Rectangle<float> layBox (int k) const { auto r = area().withTrimmedTop (34).withTrimmedBottom (22); const float h = (r.getHeight() - 14) / 2, w = r.getWidth() / 128; const bool sp = lget (pLyMode) > 1.5f; const float lo = sp ? lget (k ? pLyLo2 : pLyLo1) : 0, hi = sp ? lget (k ? pLyHi2 : pLyHi1) : 127; return { r.getX() + lo * w, r.getY() + (float) k * (h + 14), jmax (2.0f, (hi - lo + 1) * w), h }; }
+    void layers (Graphics& g, Rectangle<float> r)
+    {
+        const int md = (int) lget (pLyMode), n = 128; const auto k0 = r.withTrimmedTop (r.getHeight() - 18); const float w = r.getWidth() / (float) n; auto body = r.withTrimmedTop (34).withTrimmedBottom (22); const Colour col[2] = { modeCol[0], modeCol[2] };
+        for (int i = 0; i < n; ++i) { const bool b = MidiMessage::isMidiNoteBlack (i); g.setColour (b ? Colour (0xff0b0f16) : Colour (0xff8391a5)); g.fillRect (r.getX() + (float) i * w, k0.getY(), w - 0.7f, 11.0f); if (i % 12 == 0) { g.setColour (cream.withAlpha (0.10f)); g.fillRect (r.getX() + (float) i * w, body.getY(), 1.0f, body.getHeight()); g.setColour (dim); g.setFont (font (12)); g.drawText (MidiMessage::getMidiNoteName (i, true, true, 3), Rectangle<float> (r.getX() + (float) i * w, k0.getY() + 11, 40, 14), Justification::left); } }
+        for (int k = 0; k < 2; ++k)
+        {
+            const auto b = layBox (k); auto& q = pr.main().layer (k); const bool sel = &q == &pr, on = k == 0 || md > 0; const auto c = on ? col[k] : edge; g.setGradientFill (ColourGradient (c.withAlpha (sel ? 0.45f : 0.22f), 0, b.getY(), c.withAlpha (0.06f), 0, b.getBottom(), false)); g.fillRoundedRectangle (b, 4); g.setColour (sel ? Colours::white : c); g.drawRoundedRectangle (b, 4, sel ? 1.8f : 1.1f);
+            const auto t = Rectangle<float> (r.getX() + 12, b.getY() + 6, r.getWidth() - 24, 24); g.setColour (on ? cream : dim); g.setFont (font (18, true)); g.drawText ("Layer " + String (k + 1) + "   " + (on ? q.state.state["preset"].toString() : String ("aus: Mode auf Layered oder Split stellen")), t, k ? Justification::centredRight : Justification::centredLeft);
+            if (on) { const int nv = q.voices.load(); g.setFont (font (14)); g.setColour (dim); g.drawText (String (nv) + (nv == 1 ? " Stimme" : " Stimmen") + (sel ? "     wird gerade bearbeitet" : "     anklicken zum Bearbeiten"), t.translated (0, 24), k ? Justification::centredRight : Justification::centredLeft); }
+        }
+    }
+    void editLayer (Point<float> q, bool start)
+    {
+        if (start) { lgrab = 0; for (int k = 0; k < 2; ++k) { const auto b = layBox (k); if (! b.expanded (6, 0).contains (q)) continue; if (lget (pLyMode) > 1.5f) { if (std::abs (q.x - b.getX()) < 8) lgrab = k ? pLyLo2 : pLyLo1; else if (std::abs (q.x - b.getRight()) < 8) lgrab = k ? pLyHi2 : pLyHi1; } if (! lgrab && (k == 0 || lget (pLyMode) > 0.5f) && pickLayer) pickLayer (k); break; } }
+        if (! lgrab) return; const auto r = area(); const bool hi = lgrab == pLyHi1 || lgrab == pLyHi2; const int n = jlimit (0, 127, roundToInt ((q.x - r.getX()) / r.getWidth() * 128) - (hi ? 1 : 0)); lset (lgrab, hi ? jmax (lget (lgrab - 1), (float) n) : jmin (lget (lgrab + 1), (float) n));
+    }
     int arpLen() const { const int k = (int) get (pArpPat); return k < Arp::kPat ? (int) std::strlen (Arp::rhythms()[k]) : (int) get (pArpSteps); }
     float arpAcc (int i) const { const int k = (int) get (pArpPat); if (k >= Arp::kPat) return get (pArpS1 + i % 16); const char c = Arp::rhythms()[k][i]; return c == '.' ? 0.0f : (float) (c - '0') / 9; }
     void arpeggio (Graphics& g, Rectangle<float> r)      // 16 Schritte, kuerzere Muster wiederholen sich blass
@@ -505,6 +527,7 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
         else if (page == pgLfo && kxOn) { komplex (g, r); hint = u8 ("Punkte ziehen, mit Shift biegen, Doppelklick: Stufe halten"); }
         else if (page == pgLfo) { lfo (g, r); hint = String::fromUTF8 ("Anklicken: LFO w\xc3\xa4hlen, seitlich ziehen: Speed"); }
         else if (page == pgFx) { effects (g, r); if (fxType() == fxEq) hint = "Punkte ziehen"; }
+        else if (page == pgLayer) { layers (g, r); hint = lget (pLyMode) > 1.5f ? u8 ("R\xc3\xa4nder ziehen: Tastaturbereich") : String(); }
         else if (page == pgArp && seqLane >= 0) { sequencer (g, r); hint = seqLane == 0 ? u8 ("Malen: Tonh\xc3\xb6he, Leiste oben: stumm, Doppelklick: zur\xc3\xbc""ck") : u8 ("Malen: Wert, Leiste oben: stumm, Doppelklick: zur\xc3\xbc""ck"); }
         else if (page == pgArp) { arpeggio (g, r); hint = "In die Schritte malen: eigenes Muster"; }
         g.setColour (dim); g.setFont (font (13)); g.drawText (hint, getLocalBounds().withTrimmedBottom (3).withTrimmedRight (22).removeFromBottom (17), Justification::centredRight);
@@ -521,7 +544,7 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
     }
     void mouseDown (const MouseEvent& e) override
     {
-        down = e.position; grab = 0; if (page == pgArp) { if (seqLane >= 0) editSeq (down, true, e.getNumberOfClicks() == 2); else editStep (down); return; } if (page == pgLfo && kxOn) { editKx (e, true); return; } if (page == pgFx && fxType() == fxEq) { float best = 1e9f; for (int k = 0; k < 4; ++k) { const float d = eqPt (area(), k).getDistanceFrom (down); if (d < best) { best = d; grab = k; } } } if (page == pgLfo) for (int l = 0; l < kLfos; ++l) if (l != lfoSel && lfoBox (area(), l).contains (down)) { if (pick) pick (l); break; }
+        down = e.position; grab = 0; if (page == pgLayer) { editLayer (down, true); return; } if (page == pgArp) { if (seqLane >= 0) editSeq (down, true, e.getNumberOfClicks() == 2); else editStep (down); return; } if (page == pgLfo && kxOn) { editKx (e, true); return; } if (page == pgFx && fxType() == fxEq) { float best = 1e9f; for (int k = 0; k < 4; ++k) { const float d = eqPt (area(), k).getDistanceFrom (down); if (d < best) { best = d; grab = k; } } } if (page == pgLfo) for (int l = 0; l < kLfos; ++l) if (l != lfoSel && lfoBox (area(), l).contains (down)) { if (pick) pick (l); break; }
         const bool filt = page == pgFilter && ! former; if (filt && get (pLink) >= (float) lIndep) { auto X = [&] (int p) { return area().getX() + area().getWidth() * std::log10 (get (p) / 20) / 3; }; grab = std::abs (X (pCut2) - down.x) < std::abs (X (pCut1) - down.x) ? 1 : 0; }
         if (page == pgEnv) { auto P = envPts (area(), tab); float best = 1e9f; int n = 0; for (int i : { 0, 1, 3 }) { const float d = P[(size_t) i].getDistanceFrom (down); if (d < best) { best = d; grab = n; } ++n; } }
         auto [a, b] = targets(); d0 = a >= 0 ? norm (a) : yaw; d1 = b >= 0 ? norm (b) : 0; if (a >= 0) par (a).beginChangeGesture(); if (b >= 0) par (b).beginChangeGesture();
@@ -530,7 +553,7 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
     }
     void mouseDrag (const MouseEvent& e) override
     {
-        if (page == pgArp) { if (seqLane >= 0) editSeq (e.position, false, false); else editStep (e.position); return; } if (page == pgLfo && kxOn) { editKx (e, false); return; } if (page == pgFx) { if (fxType() != fxEq) return; const auto r = area(); auto [a, b] = targets(); set (a, par (a).convertTo0to1 (jlimit (def (a).lo, def (a).hi, 20 * std::pow (1000.0f, (e.position.x - r.getX()) / r.getWidth())))); set (b, par (b).convertTo0to1 (jlimit (-18.0f, 18.0f, (r.getCentreY() - e.position.y) / r.getHeight() * 48))); return; }
+        if (page == pgLayer) { editLayer (e.position, false); return; } if (page == pgArp) { if (seqLane >= 0) editSeq (e.position, false, false); else editStep (e.position); return; } if (page == pgLfo && kxOn) { editKx (e, false); return; } if (page == pgFx) { if (fxType() != fxEq) return; const auto r = area(); auto [a, b] = targets(); set (a, par (a).convertTo0to1 (jlimit (def (a).lo, def (a).hi, 20 * std::pow (1000.0f, (e.position.x - r.getX()) / r.getWidth())))); set (b, par (b).convertTo0to1 (jlimit (-18.0f, 18.0f, (r.getCentreY() - e.position.y) / r.getHeight() * 48))); return; }
         const auto r = area(); const float dx = (e.position.x - down.x) / r.getWidth(), dy = (down.y - e.position.y) / r.getHeight(); auto [a, b] = targets();
         if (a == -2) { yaw = jlimit (-0.75f, 0.75f, d0 + dx * 1.6f); repaint(); }
         else if (page == pgFilter && ! former) set (a, par (a).convertTo0to1 (jlimit (kCutMin, 19912.2f, 20 * std::pow (1000.0f, (e.position.x - r.getX()) / r.getWidth()))));
@@ -538,7 +561,7 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
         else if (a >= 0) set (a, d0 + dx);
         if (b >= 0) set (b, d1 + dy);
     }
-    void mouseUp (const MouseEvent&) override { hover = -1; if (page == pgArp || (page == pgLfo && kxOn)) { pr.kernelEdited(); return; } auto [a, b] = targets(); if (a >= 0) par (a).endChangeGesture(); if (b >= 0) par (b).endChangeGesture(); }
+    void mouseUp (const MouseEvent&) override { hover = -1; if (page == pgLayer) return; if (page == pgArp || (page == pgLfo && kxOn)) { pr.kernelEdited(); return; } auto [a, b] = targets(); if (a >= 0) par (a).endChangeGesture(); if (b >= 0) par (b).endChangeGesture(); }
 };
 
 // Samples auf der Tastatur: waagerecht Tasten, senkrecht Velocity. Raender und Flaeche ziehen, Punkt unten = Grundton
@@ -762,10 +785,11 @@ struct Panel : Component, Timer, FileDragAndDropTarget
     static constexpr int side = 148, top = 50, viewH = 296, py = 458, ph = 322;
     static constexpr int envA[3] = { 1, 2, 4 }, envB[3] = { 0, 3, 5 };       // Paare des Select-Tasters: oben / unten
 
-    Panel (OsmiaProcessor& p) : pr (p), view (p), sounds (p), kpage (p), zmap (p), kb (p.keys, MidiKeyboardComponent::horizontalKeyboard)
+    OwnedArray<TextButton> lay; std::function<void (int)> switchLayer;
+    Panel (OsmiaProcessor& p) : pr (p), view (p), sounds (p), kpage (p), zmap (p), kb (p.main().keys, MidiKeyboardComponent::horizontalKeyboard)
     {
-        const char* n[] = { "Osc 1", "Osc 2", "Osc 3", "Filter", "Env", "LFO", "Matrix", "Effekte", "Arp/Seq" }; const char* id[] = { "osc1", "osc2", "osc3", "filter", "env", "lfo", "matrix", "fx", "arp" };
-        for (int i = 0; i < 9; ++i) { auto* b = nav.add (new TextButton (n[i])); b->setComponentID (id[i]); b->onClick = [this, i] { if (i == pgFilter && page == pgFilter) view.former = ! view.former; setPage (i); }; addAndMakeVisible (b); b->setBounds (172 + i * 106, 9, 101, 32); }
+        const char* n[] = { "Osc 1", "Osc 2", "Osc 3", "Filter", "Env", "LFO", "Matrix", "Effekte", "Arp/Seq", "Layer" }; const char* id[] = { "osc1", "osc2", "osc3", "filter", "env", "lfo", "matrix", "fx", "arp", "layer" };
+        for (int i = 0; i < 10; ++i) { auto* b = nav.add (new TextButton (n[i])); b->setComponentID (id[i]); b->onClick = [this, i] { if (i == pgFilter && page == pgFilter) view.former = ! view.former; setPage (i); }; addAndMakeVisible (b); b->setBounds (172 + i * 96, 9, 91, 32); }
         preset.setTitle (u8 ("Kl\xc3\xa4nge \xc3\xb6""ffnen")); preset.setComponentID ("sounds"); preset.onClick = [this] { if (page == pgSounds) setPage (back); else { back = page; sounds.scan(); sounds.sync(); setPage (pgSounds); } };
         store.onClick = [this] { if (page != pgSounds) preset.onClick(); sounds.name.grabKeyboardFocus(); }; sounds.changed = [this] { timerCallback(); };
         prev.setTitle ("Vorheriges Preset"); next.setTitle (String::fromUTF8 ("N\xc3\xa4""chstes Preset")); prev.onClick = [this] { sounds.step (-1); }; next.onClick = [this] { sounds.step (1); };
@@ -775,6 +799,8 @@ struct Panel : Component, Timer, FileDragAndDropTarget
             PopupMenu q; q.addItem ("Wavetable oder Einzelwelle laden", [this] { askTable (false); }); q.addItem ("Aufnahme analysieren", [this] { askTable (true); }); q.showMenuAsync (PopupMenu::Options().withTargetComponent (load));
         };
         addChildComponent (zmap);
+        for (int k = 0; k < 2; ++k) { auto* b = lay.add (new TextButton (String (k + 1))); b->setTitle ("Layer " + String (k + 1) + " bearbeiten"); b->setComponentID ("layer" + String (k + 1)); b->setColour (TextButton::buttonOnColourId, k ? modeCol[2] : modeCol[0]); b->setToggleState (&pr == &pr.main().layer (k), dontSendNotification); b->setBounds (1098 + k * 34, 411, 30, 32); b->onClick = [this, k] { if (switchLayer) switchLayer (k); }; addChildComponent (b); }
+        view.pickLayer = [this] (int k) { if (&pr != &pr.main().layer (k) && switchLayer) switchLayer (k); };
         view.pick = [this] (int l) { pickLfo (l); };
         for (auto* c : std::initializer_list<Component*> { &preset, &store, &prev, &next, &load, &view, &kb }) addAndMakeVisible (c); addChildComponent (sounds); sounds.setBounds (16, top, W - 32, viewH + 57);
         kb.setAvailableRange (24, 108); kb.setKeyWidth ((float) (W - 32) / 50.0f); kb.setScrollButtonsVisible (false); kb.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffc3cfde)); kb.setColour (MidiKeyboardComponent::blackNoteColourId, Colour (0xff0b0f16)); kb.setColour (MidiKeyboardComponent::keyDownOverlayColourId, modeCol[0].withAlpha (0.9f));
@@ -825,7 +851,7 @@ struct Panel : Component, Timer, FileDragAndDropTarget
         for (int j = 0; j < 6; ++j) kFil[j]->bind (id[j], fn[j], j < 3 ? modeCol[0] : modeCol[4]);
         linkB.setTitle ("Filter Link"); linkB.setBounds (772, py + 148, 84, 26); linkB.onClick = [this] { auto& q = view.par (pLink); q.beginChangeGesture(); q.setValueNotifyingHost (q.convertTo0to1 ((float) (((int) view.get (pLink) + 1) % 8))); q.endChangeGesture(); view.former = false; setPage (pgFilter); }; addAndMakeVisible (linkB);
         for (int r = 0; r < 2; ++r) for (int j = 0; j < 6 - r; ++j) kEnv[r][j] = add (950 + j * 52, py + 24 + r * 92, 52, 62, false, [this, r] { const int e = r ? envB[pair] : envA[pair]; if (page != pgEnv || view.tab != e) { view.tab = e; setPage (pgEnv); } });
-        kMaster = add (1210, py + 116, 52, 62, false, {}); kMaster->bind (pMaster, "Master", cream); envSelect.setBounds (1196, py + 89, 62, 22); envSelect.onClick = [this] { pair = (pair + 1) % 3; view.tab = envA[pair]; bindEnv(); setPage (pgEnv); }; addAndMakeVisible (envSelect);
+        kMaster = pk.add (new PKnob (pr.main(), false)); addAndMakeVisible (kMaster); kMaster->setBounds (1210, py + 116, 52, 62); kMaster->bind (pMaster, "Master", cream); envSelect.setBounds (1196, py + 89, 62, 22); envSelect.onClick = [this] { pair = (pair + 1) % 3; view.tab = envA[pair]; bindEnv(); setPage (pgEnv); }; addAndMakeVisible (envSelect);
         const int did[3] = { pDfType, pDfAmt, pDfCol }; const char* dn[3] = { "Type", "Amount", "Color" }; for (int j = 0; j < 3; ++j) { kDf[j] = add (950 + j * 53, py + 228, 52, j == 1 ? 72 : 64, j == 1, [this] { if (page != pgFilter || ! view.former) { view.former = true; setPage (pgFilter); } }); kDf[j]->bind (did[j], dn[j], modeCol[1]); }
         for (int j = 1; j < 3; ++j) kLfo[j] = add (1108 + j * 51, py + 228, 50, 64, false, [this] { show (pgLfo); });
         lfoPick = add (1112, py + 228, 48, 64, false, {}); lfoPick->name = "Select"; lfoPick->s.setTitle ("LFO Auswahl"); lfoPick->s.setRange (1, 6, 1); lfoPick->s.setValue (1, dontSendNotification);
@@ -849,13 +875,14 @@ struct Panel : Component, Timer, FileDragAndDropTarget
     }
 
     //--- Display
-    Knob* knob (int slot, int p, String n, Colour c, std::function<float()> lv = {}) { auto* k = knobs.add (new Knob (pr, p, n, c, lv)); addAndMakeVisible (k); const int dy = page <= pgOsc3 && view.mode (page) == mKernel ? 34 : 0; k->setBounds (slot < 3 ? 32 : W - 32 - 122, top + (dy ? 42 : 10) + (slot % 3) * (dy ? 103 : 114), 122, dy ? 102 : 113); return k; }
-    void cellRow (std::vector<std::pair<int, String>> v, Colour c) { const int x0 = 16 + side + 6, w = W - 2 * x0, n = (int) v.size(), cw = jmin (170, (w - (n - 1) * 8) / n), off = (w - n * cw - (n - 1) * 8) / 2; for (int i = 0; i < n; ++i) { auto* q = cells.add (new Cell (pr, v[(size_t) i].first, v[(size_t) i].second, c)); addAndMakeVisible (q); q->setBounds (x0 + off + i * (cw + 8), top + viewH + 6, cw, 47); } }
+    static bool common (int p) { return p == pBpm || p == pMaster || (p >= pLyMode && p <= pLyTr2); }      // gelten fuer beide Layer
+    Knob* knob (int slot, int p, String n, Colour c, std::function<float()> lv = {}) { auto* k = knobs.add (new Knob (common (p) ? pr.main() : pr, p, n, c, lv)); addAndMakeVisible (k); const int dy = page <= pgOsc3 && view.mode (page) == mKernel ? 34 : 0; k->setBounds (slot < 3 ? 32 : W - 32 - 122, top + (dy ? 42 : 10) + (slot % 3) * (dy ? 103 : 114), 122, dy ? 102 : 113); return k; }
+    void cellRow (std::vector<std::pair<int, String>> v, Colour c) { const int x0 = 16 + side + 6, w = W - 2 * x0, n = (int) v.size(), cw = jmin (170, (w - (n - 1) * 8) / n), off = (w - n * cw - (n - 1) * 8) / 2; for (int i = 0; i < n; ++i) { auto* q = cells.add (new Cell (common (v[(size_t) i].first) ? pr.main() : pr, v[(size_t) i].first, v[(size_t) i].second, c)); addAndMakeVisible (q); q->setBounds (x0 + off + i * (cw + 8), top + viewH + 6, cw, 47); } }
     void tabRow (Names n, int sel, int y, std::function<void (int)> f) { const int c = (int) n.size(), w = 116, x = W / 2 - (c * (w + 4) - 4) / 2; for (int i = 0; i < c; ++i) { auto* q = tabs.add (new TextButton (n[(size_t) i])); q->setToggleState (i == sel, dontSendNotification); q->onClick = [this, i, f] { MessageManager::callAsync ([sp = SafePointer<Panel> (this), i, f] { if (sp) { f (i); sp->setPage (sp->page); } }); }; addAndMakeVisible (q); q->setBounds (x + i * (w + 4), y, w, 28); } }
     void setPage (int p)
     {
-        page = p; knobs.clear(); cells.clear(); rows.clear(); tabs.clear(); for (int i = 0; i < 9; ++i) nav[i]->setToggleState (i == p, dontSendNotification);
-        const bool ker = p <= pgOsc3 && view.mode (p) == mKernel, deep = ker && ktab > 0, two = p == pgFilter || p == pgEnv || p == pgFx || p == pgLfo || p == pgArp || ker; view.page = p; view.setVisible (p != pgMatrix && p != pgSounds && ! deep); kpage.setVisible (deep); ktpl.setVisible (ker);  sounds.setVisible (p == pgSounds); const int om = p <= pgOsc3 ? view.mode (p) : -1; if (om != mParticle && om != mResonator) sub = jmin (sub, 1); if (om == mResonator) sub = jmin (sub, 2);
+        page = p; knobs.clear(); cells.clear(); rows.clear(); tabs.clear(); for (int i = 0; i < 10; ++i) nav[i]->setToggleState (i == p, dontSendNotification);
+        const bool ker = p <= pgOsc3 && view.mode (p) == mKernel, deep = ker && ktab > 0, two = p == pgFilter || p == pgEnv || p == pgFx || p == pgLfo || p == pgArp || p == pgLayer || ker; view.page = p; view.setVisible (p != pgMatrix && p != pgSounds && ! deep); kpage.setVisible (deep); ktpl.setVisible (ker);  sounds.setVisible (p == pgSounds); const int om = p <= pgOsc3 ? view.mode (p) : -1; if (om != mParticle && om != mResonator) sub = jmin (sub, 1); if (om == mResonator) sub = jmin (sub, 2);
         load.setButtonText (om == mParticle || om == mResonator ? "Samples laden" : "Wavetable laden"); load.setEnabled (om >= 0 && om != mWaveform); load.setAlpha (load.isEnabled() ? 1.0f : 0.35f); zmap.setVisible (false); preset.setToggleState (p == pgSounds, dontSendNotification); if (p == pgSounds) { repaint(); return; } view.setBounds (16 + side, top + 4 + (two ? 32 : 0), W - 2 * (16 + side), viewH - (two ? 32 : 0)); auto& L = pr.live(); const int low = top + viewH + 8;
         if (p <= pgOsc3)
         {
@@ -913,6 +940,12 @@ struct Panel : Component, Timer, FileDragAndDropTarget
         }
         else if (p == pgLfo) { lfoTabs(); const int l = view.lfoSel; const bool sy = view.get (osmia::lfo (l, lSync)) > 0.5f; knob (0, osmia::lfo (l, sy ? lDiv : lRate), sy ? "Speed Ratio" : "Speed", envCol[l]); knob (1, osmia::lfo (l, 2), "Amount", envCol[l]); knob (2, osmia::lfo (l, lWarp), "Warp", envCol[l]); knob (3, pGlide, "Glide", cream); knob (4, pBend, "Pitchbend", cream); knob (5, pPitchVar, "PitchVar", cream); cellRow ({ { osmia::lfo (l, 0), "LFO " + String (l + 1) + " Form" }, { osmia::lfo (l, lPol), "Polarity" }, { osmia::lfo (l, lSync), "Sync" }, { osmia::lfo (l, lMode), "Mode" }, { osmia::lfo (l, lPhase), "Phase" }, { osmia::lfo (l, lDelay), "Delay" }, { osmia::lfo (l, lFade), "Attack" }, { osmia::lfo (l, lDecay), "Decay" } }, envCol[l]); }
         else if (p == pgMatrix) { for (int s = 0; s < 8; ++s) { auto* r = rows.add (new Row (pr, bank * 8 + s)); addAndMakeVisible (r); r->setBounds (60, top + 38 + s * 34, W - 120, 29); } tabRow ({ "1-8", "9-16", "17-24", "25-32", "33-40" }, bank, low + 6, [this] (int i) { bank = i; }); }
+        else if (p == pgLayer)
+        {
+            const Colour a = modeCol[0], b = modeCol[2]; knob (0, pLyVol1, "Volume 1", a); knob (1, pLyPan1, "Pan 1", a); knob (2, pLyTr1, "Transpose 1", a); knob (3, pLyVol2, "Volume 2", b); knob (4, pLyPan2, "Pan 2", b); knob (5, pLyTr2, "Transpose 2", b);
+            cellRow ({ { pLyMode, "Mode" }, { pLyCtl, "Controller" }, { pLyVoc1, "Stimmen 1" }, { pLyVoc2, "Stimmen 2" }, { pLyLo1, "L1 Min Key" }, { pLyHi1, "L1 Max Key" }, { pLyLo2, "L2 Min Key" }, { pLyHi2, "L2 Max Key" } }, cream);
+            const String n[] = { "Layer 1 nach 2 kopieren", "Layer tauschen" }; for (int i = 0; i < 2; ++i) { auto* q = tabs.add (new TextButton (n[i])); q->setComponentID ("laytool" + String (i)); q->onClick = [this, i] { pr.main().keepLayers(); pr.main().copyLayer (i == 1); }; addAndMakeVisible (q); q->setBounds (W / 2 - 184 + i * 188, top + 6, 180, 28); }
+        }
         else if (p == pgArp)
         {
             {   // Reiter: Arpeggiator, die drei Notenspuren, acht Parameterspuren, Werkzeuge
@@ -956,6 +989,7 @@ struct Panel : Component, Timer, FileDragAndDropTarget
     int shape() const { int h = 0; for (int k = 0; k < 5; ++k) h = h * 11 + (int) view.get (pFx1 + k); for (int q : { (int) pDlySync, (int) pDlyLink, (int) pTrSync, (int) pKxSync }) h = h * 2 + (view.get (q) > 0.5f); for (int l = 0; l < kLfos; ++l) h = h * 2 + (view.get (osmia::lfo (l, lSync)) > 0.5f); return h; }      // aendert sich, wenn andere Regler gebraucht werden
     void timerCallback() override
     {
+        { const bool two = pr.main().layerMode() > 0; for (auto* b : lay) b->setVisible (two); if (! two && &pr != &pr.main() && switchLayer) switchLayer (0); }
         if (const int h = shape(); h != form) { form = h; pickLfo (view.lfoSel); if (page == pgFx || (page == pgLfo && view.kxOn)) setPage (page); }
         if (page == pgArp && view.seqLane >= 0 && tabs.size() > 12) tabs[12]->setToggleState (pr.recStep.load() >= 0, dontSendNotification); if (page != pgArp && pr.recStep.load() >= 0) pr.recStep = -1;
         for (int o = 0; o < kOscs; ++o) if (view.mode (o) != shown[o]) { bindOsc (o); if (page == o) setPage (page); }
@@ -985,7 +1019,7 @@ struct Panel : Component, Timer, FileDragAndDropTarget
             const auto h = L.head.load (std::memory_order_acquire); auto at = [&] (uint32 i) { return L.scope[(h - 2048 + i) & 4095].load (std::memory_order_relaxed); }; uint32 t = 0; while (t < 1000 && ! (at (t) <= 0 && at (t + 1) > 0)) ++t; float pk = 0.02f; for (uint32 i = 0; i < 1024; i += 2) pk = jmax (pk, std::abs (at (t + i)));
             Path p; for (int i = 0; i <= 256; ++i) { const float x = r.getX() + 3 + (float) i, y = r.getCentreY() - 0.42f * r.getHeight() * at (t + (uint32) i * 4) / jmax (pk, 0.12f); if (i) p.lineTo (x, y); else p.startNewSubPath (x, y); } View::glow (g, p, modeCol[2], 1.2f);
         }
-        g.setColour (dim); g.setFont (font (15)); g.drawText (String (pr.voices.load()) + " von 16 Stimmen", W - 180, 408, 150, 38, Justification::centredRight);
+        g.setColour (dim); g.setFont (font (15)); g.drawText (String (pr.voices.load()) + (pr.main().layerMode() ? " Stimmen" : " von 16 Stimmen"), W - 170, 408, 140, 38, Justification::centredRight);
         if (! g.clipRegionIntersects ({ 0, py, W, ph })) return;
         for (int o = 0; o < kOscs; ++o) box (g, oscX (o), py, 216, ph, "Oscillator " + String (o + 1), modeCol[view.mode (o)]);
         box (g, 682, py, 78, ph, "Osc Mix", cream.withAlpha (0.6f)); box (g, 766, py, 174, ph, "Dual Filter", modeCol[0]); box (g, 946, py, 318, 190, "Envelopes", modeCol[2]); box (g, 946, py + 196, 160, 126, "Digital Former", modeCol[1]); box (g, 1112, py + 196, 152, 126, "LFO", envCol[view.lfoSel]);
@@ -997,13 +1031,18 @@ struct Panel : Component, Timer, FileDragAndDropTarget
 
 struct OsmiaEditor : AudioProcessorEditor
 {
-    Look look; Panel panel;
-    OsmiaEditor (OsmiaProcessor& p) : AudioProcessorEditor (p), panel (p)
+    Look look; OsmiaProcessor& pr; std::unique_ptr<Panel> panel;
+    OsmiaEditor (OsmiaProcessor& p) : AudioProcessorEditor (p), pr (p)
     {
-        setLookAndFeel (&look); addAndMakeVisible (panel); panel.sendLookAndFeelChange(); setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) W / H); setResizeLimits (W * 6 / 10, H * 6 / 10, W * 2, H * 2); setSize (W * 9 / 10, H * 9 / 10);
+        setLookAndFeel (&look); show (0, pgOsc1); setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) W / H); setResizeLimits (W * 6 / 10, H * 6 / 10, W * 2, H * 2); setSize (W * 9 / 10, H * 9 / 10);
     }
-    ~OsmiaEditor() override { setLookAndFeel (nullptr); }
+    ~OsmiaEditor() override { panel.reset(); setLookAndFeel (nullptr); }
+    void show (int k, int page)      // jeder Layer hat sein eigenes, gleich gebautes Bedienfeld
+    {
+        panel.reset(); panel = std::make_unique<Panel> (pr.layer (k)); addAndMakeVisible (*panel); panel->sendLookAndFeelChange(); if (page != pgOsc1) panel->setPage (page); resized();
+        panel->switchLayer = [this] (int l) { MessageManager::callAsync ([sp = SafePointer<OsmiaEditor> (this), l] { if (sp && &sp->panel->pr != &sp->pr.layer (l)) { if (sp->pr.layerMode()) sp->pr.keepLayers(); sp->show (l, sp->panel->page == pgSounds ? (int) pgOsc1 : sp->panel->page); } }); };
+    }
     void paint (Graphics& g) override { g.fillAll (frame); }
-    void resized() override { panel.setTransform (AffineTransform::scale ((float) getWidth() / (float) W)); }
+    void resized() override { if (panel) panel->setTransform (AffineTransform::scale ((float) getWidth() / (float) W)); }
 };
 AudioProcessorEditor* OsmiaProcessor::createEditor() { return new OsmiaEditor (*this); }

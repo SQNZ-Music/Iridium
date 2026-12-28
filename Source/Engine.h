@@ -46,7 +46,8 @@ enum P
     pBpm, pArpOn, pArpLatch, pArpLen, pArpGate, pArpSwing, pArpPat, pArpSteps, pArpReset, pArpAlgo, pArpOct, pArpSort, pArpVel, pArpS1,
     pSeqN = pArpS1 + 16, pSeqDir, pSeqReset, pSeqScale, pSeqRoot,
     pKxRate, pKxSync, pKxDiv, pKxBlend, pKxWarp, pKxAmt, pKxEntropy, pKxSlew, pKxMode, pKxPhase, pKxDelay, pKxEnv, pKxNA, pKxNB,
-    pCtl0, pMaster = pCtl0 + kSlots * 2, pPatch,               // pCtl0: je Slot Controller und dessen Staerke
+    pCtl0, pLyMode = pCtl0 + kSlots * 2, pLyCtl, pLyLo1, pLyHi1, pLyLo2, pLyHi2, pLyVoc1, pLyVoc2, pLyVol1, pLyPan1, pLyTr1, pLyVol2, pLyPan2, pLyTr2,      // gelten fuer das ganze Instrument, nicht je Layer
+    pMaster, pPatch,               // pCtl0: je Slot Controller und dessen Staerke
     kParams
 };
 inline int osc (int o, int p) { return o * kOscP + p; }
@@ -256,6 +257,8 @@ if (e == 0) { f (s + "v", n + " Velocity", 0, 1, 0);  f (s + "m", n + " Amount",
         f ("kx_rt", "Komplex Speed", 0.004f, 100, 0.5f, 2, "Hz");  c ("kx_sy", "Komplex Sync", { "Off", "On" }, 0);  c ("kx_dv", "Komplex Speed Ratio", divNames (28), 15);  f ("kx_bl", "Komplex Blend", 0, 1, 0);  f ("kx_wp", "Komplex Warp", -1, 1, 0);  f ("kx_am", "Komplex Amount", 0, 1, 1);
         f ("kx_en", "Komplex Entropy", 0, 1, 0);  f ("kx_sl", "Komplex Slew", 0, 1, 0);  c ("kx_md", "Komplex Mode", { "Poly", "Global", "Envelope" }, 0);  f ("kx_ph", "Komplex Phase", 0, 1, 0);  f ("kx_dl", "Komplex Delay", 0, 10, 0, 1, "s");  f ("kx_ev", "Komplex Envelope", 0, 1, 0);  i ("kx_na", "Komplex Steps A", 2, 32, 8);  i ("kx_nb", "Komplex Steps B", 2, 32, 8);
         for (int s = 1; s <= kSlots; ++s) { auto id = "mod" + S (s) + "_"; auto n = "Mod " + S (s); c (id + "ctl", n + " Controller", src, 0);  f (id + "cam", n + " Control Amount", -1, 1, 0); }
+        c ("ly_mode", "Layer Mode", { "Single", "Layered", "Split" }, 0);  c ("ly_ctl", "Layer Controller", { "Both", "Layer 1", "Layer 2" }, 0);  i ("ly_lo1", "Layer 1 Min Key", 0, 127, 0);  i ("ly_hi1", "Layer 1 Max Key", 0, 127, 59);  i ("ly_lo2", "Layer 2 Min Key", 0, 127, 60);  i ("ly_hi2", "Layer 2 Max Key", 0, 127, 127);
+        i ("ly_vc1", "Layer 1 Voices", 1, 16, 16);  i ("ly_vc2", "Layer 2 Voices", 1, 16, 16);  for (int k = 1; k <= 2; ++k) { f ("ly_vol" + S (k), "Layer " + S (k) + " Volume", -48, 6, 0, -9, "dB");  f ("ly_pan" + S (k), "Layer " + S (k) + " Pan", -1, 1, 0);  i ("ly_tr" + S (k), "Layer " + S (k) + " Transpose", -36, 36, 0); }
         f ("vol", "Master Volume", -40, 6, -6, 0, "dB");  f ("plvl", "Preset Level", -24, 24, 0, 0, "dB");      // Master gehoert dem Spieler, Preset Level dem Klang
         return d;
     }();
@@ -869,7 +872,9 @@ public:
     Live live;
     float p[kParams]; KPatch kp[kOscs];
     float bend = 0, wheel = 0, touch = 0, expr = 0, breath = 0; Pattern pat = initPattern();
-    float bpm = 120; bool playing = false;
+    float bpm = 120; bool playing = false, open = false; int maxVoices = kVoices;      // open: Begrenzer erst nach dem Mischen der Layer
+    static float lim (float z) { const float q = std::abs (z); return q < 0.8f ? z : std::copysign (0.8f + 0.2f * std::tanh ((q - 0.8f) * 5), z); }
+    void silence() { allOff(); for (auto& w : fx.was) w = false; }
     // Vor jedem Puffer: Tempo und Position des Hosts. ppq in Vierteln am Anfang des Puffers
     void transport (float tempo, double ppq, bool run) { bpm = tempo > 1 ? tempo : p[pBpm]; if (run) arp.beat = ppq + (double) (pos < kBlock ? kBlock - pos : 0) / sr * bpm / 60; if (run != playing) arp.last = Arp::stepAt (arp.beat, divBeats ((int) p[pArpLen]), p[pArpSwing]); playing = run; }
     std::array<std::shared_ptr<const SampleSet>, kOscs> set { builtInSet(), builtInSet(), builtInSet() }; std::array<std::shared_ptr<const UserTable>, kOscs> own;     // je Oszillator
@@ -916,8 +921,8 @@ private:
             return;
         }
         Voice* best = nullptr;
-        for (auto& x : v) if (! x.active()) { best = &x; break; }
-        if (! best) for (auto& x : v) if (! best || std::make_pair (x.held || x.sus, x.age) < std::make_pair (best->held || best->sus, best->age)) best = &x;
+        const size_t top = (size_t) std::clamp (maxVoices, 1, kVoices); for (size_t i = 0; i < top; ++i) if (! v[i].active()) { best = &v[i]; break; }
+        if (! best) for (size_t i = 0; i < top; ++i) if (auto& x = v[i]; ! best || std::make_pair (x.held || x.sus, x.age) < std::make_pair (best->held || best->sus, best->age)) best = &x;
         best->note = n; best->held = true; best->sus = false; best->age = ++clock; trigger (*best, vel);
     }
     void playOff (int n)
@@ -1108,8 +1113,7 @@ private:
         {
             const float l = L[i], r = R[i];
             master += (vol - master) * 0.002f;
-            auto lim = [] (float z) { const float q = std::abs (z); return q < 0.8f ? z : std::copysign (0.8f + 0.2f * std::tanh ((q - 0.8f) * 5), z); };
-            ol[i] = lim (l * master * 0.38f); or_[i] = lim (r * master * 0.38f);
+            ol[i] = l * master * 0.38f; or_[i] = r * master * 0.38f; if (! open) { ol[i] = lim (ol[i]); or_[i] = lim (or_[i]); }
             const auto h = live.head.load (std::memory_order_relaxed); live.scope[h & 4095].store (0.5f * (ol[i] + or_[i]), std::memory_order_relaxed); live.head.store (h + 1, std::memory_order_release);
             pk[0] = std::max (pk[0] * 0.99985f, std::abs (ol[i])); pk[1] = std::max (pk[1] * 0.99985f, std::abs (or_[i]));
         }

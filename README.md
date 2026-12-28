@@ -1,4 +1,4 @@
-# Osmia 0.13
+# Osmia 0.14
 
 Software-Synthesizer als VST3, AU und eigenständige App. Aufbau und Verhalten orientieren sich am Waldorf Iridium. Die Kennlinien stammen aus eigenen Messungen am Gerät, Code, Wavetables, Presets und Gestaltung sind selbst gemacht.
 
@@ -24,12 +24,13 @@ cd ~/Iridium && git pull && git submodule update --init && make plugin-mac && ba
 
 - 3 Oszillatoren mit Wavetable, Waveform, Particle, Resonator oder Kernel
 - Dual Filter mit 18 Typen, 5 Modellen (Svf, Largo, Nave, PPG, Quantum) und 8 Link-Modi, Digital Former, Ringmodulation
+- 2 Layer mit vollständig eigenem Klang, übereinander oder als Split. Host-Automation steuert Layer 1
 - 6 Hüllkurven, 6 LFOs, Matrix mit 40 Slots, Controller je Slot, Ziele auch in Hüllkurven, LFOs und Effekten
 - 5 Effektplätze mit 7 Routings: Phaser, Flanger, Chorus, Drive, Delay, Reverb, EQ, Compressor, Tremolo
 - Arpeggiator mit 16 Rhythmen und eigenem Muster, LFOs, Delay und Tremolo im Songtempo
 - Step-Sequencer mit 64 Schritten, 16 Tonleitern, Aufnahme und acht Parameterspuren
 - Komplex-Modulator mit zwei gezeichneten Kurven, auch als freie Hüllkurve
-- 16 Stimmen, 196 Klänge in 11 Gruppen, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples und Wavetables je Oszillator
+- 16 Stimmen, 196 Klänge in 11 Gruppen und 8 Doppelklänge, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples und Wavetables je Oszillator
 
 Kernel-Oszillator mit sechs frei verschaltbaren Kernels, eigenen Hüllkurven, 5 Modulationsarten, 12 Vorlagen und fünf Makros.
 
@@ -37,7 +38,7 @@ Timbre-Seite je Oszillator: Brilliance, Keytrack, Phase, FX-Typ, Travel- und Wie
 
 Eigenes Material: Mit „Wavetable laden“ und „Samples laden“ oben rechts, oder Dateien ins Fenster ziehen. Wavetables mit 256 bis 2048 Werten je Welle werden erkannt (bis 128 Wellen), einzelne Wellen zum Sinus geblendet, andere Aufnahmen in 64 Wellen zerlegt. Bis zu 64 Samples je Oszillator verteilen sich nach Notennamen, Dateiangabe oder gemessener Tonhöhe auf die Tastatur (je höchstens 20 s, zusammen 240 s, mono). Alles wird in Klang und Projekt mitgespeichert.
 
-Noch offen: Layer, Pads und XY-Feld, MIDI-Ausgabe von Arpeggiator und Sequencer, Stereo-Samples. Ein Live-Eingang ist nicht vorgesehen.
+Noch offen: Pads und XY-Feld, Unisono je Stimme, gemeinsamer Vorrat von 16 Stimmen, MIDI-Ausgabe von Arpeggiator und Sequencer, Stereo-Samples. Ein Live-Eingang ist nicht vorgesehen.
 
 ## Ordner
 
