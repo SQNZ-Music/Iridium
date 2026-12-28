@@ -207,10 +207,10 @@ struct View : Component
     }
     void resonator (Graphics& g, int o, Rectangle<float> r, Colour c)
     {
-        grid (g, r, 24, 4); const float tm = macro (o, 0), str = 1 + 0.35f * (2 * macro (o, 3) - 1), w = 4 + 16 * (1 - macro (o, 4));      // geringe Guete = breite Resonanz
+        grid (g, r, 24, 4); const float tm = macro (o, 0), base = Osc::stretchBase (2 * macro (o, 3) - 1), w = 4 + 16 * (1 - macro (o, 4));      // geringe Guete = breite Resonanz
         for (int m = 0; m < 24; ++m)
         {
-            const float k = (float) (m + 1), h = jmin (1.0f, Osc::partial (m + 1, tm) / 0.56f) * r.getHeight() * 0.94f, x = r.getX() + 14 + (r.getWidth() - 28) * (std::log2 (std::pow (k, str)) / 6.3f); if (x > r.getRight()) break;
+            const float k = (float) (m + 1), h = jmin (1.0f, Osc::partial (m + 1, tm) / 0.56f) * r.getHeight() * 0.94f, x = r.getX() + 14 + (r.getWidth() - 28) * (std::log2 (jmax (0.2f, 1 + (k - 1) * std::pow (base, k))) / 6.3f); if (x > r.getRight()) break;
             Path p; p.startNewSubPath (x - w, r.getBottom()); p.quadraticTo (x - 1.5f, r.getBottom() - h * 0.1f, x, r.getBottom() - h); p.quadraticTo (x + 1.5f, r.getBottom() - h * 0.1f, x + w, r.getBottom()); p.closeSubPath();
             g.setColour (c.withAlpha (0.45f)); g.fillPath (p); g.setColour (m ? c : cream); g.fillRect (x - 1, r.getBottom() - h, 2.2f, h);
         }
@@ -222,13 +222,13 @@ struct View : Component
         fft.performFrequencyOnlyForwardTransform (buf.data(), true); for (size_t k = 0; k < 1024; ++k) { const float d = Decibels::gainToDecibels (buf[k] / 512, -90.0f); spec[k] = d > spec[k] ? d : spec[k] + (d - spec[k]) * 0.25f; }
     }
     using Cx = std::complex<float>;
-    static Cx resp (float f, int kind, bool steep, float fc, float res)      // kind: 0 LP, 1 HP, 2 BP, 3 Notch
+    static Cx resp (float f, int kind, bool steep, float fc, float k, bool raw = false)      // kind: 0 LP, 1 HP, 2 BP, 3 Notch; k = Daempfung
     {
-        const Cx s (0, f / fc); auto one = [&] (float k) { const Cx d = s * s + s * k + 1.0f; return kind == 0 ? 1.0f / d : kind == 1 ? s * s / d : kind == 2 ? k * s / d : (s * s + 1.0f) / d; };
-        const float k = resToK (res); return steep ? one (k) * one (kind == 3 ? k : kSecondK) : one (k);
+        const Cx s (0, f / fc); auto one = [&] (float k) { const Cx d = s * s + s * k + 1.0f; return kind == 0 ? 1.0f / d : kind == 1 ? s * s / d : kind == 2 ? (raw ? 1.0f : k) * s / d : (s * s + 1.0f) / d; };
+        return steep ? one (k) * one (kind == 3 ? k : kSecondK) : one (k);
     }
     static float dB (Cx h) { return Decibels::gainToDecibels (std::abs (h), -90.0f); }
-    LinkState link() const { return linkFilters ((int) get (pLink), std::log2 (get (pCut1)), std::log2 (get (pCut2)), get (pRes1), get (pRes2)); }
+    LinkState link() const { return linkFilters ((int) get (pLink), std::log2 (get (pCut1)), std::log2 (get (pCut2)), resKnob (get (pRes1)), resKnob (get (pRes2))); }
     void formerView (Graphics& g, Rectangle<float> r)
     {
         const int t = (int) get (pDfType); const bool on = pr.live().on; const float a = on ? pr.live().former[0].load() : get (pDfAmt), c = on ? pr.live().former[1].load() : get (pDfCol); const auto col = modeCol[1];
@@ -253,12 +253,12 @@ struct View : Component
         for (float x = 0; x <= r.getWidth(); x += 2) { const float b0 = 20 * std::pow (1000.0f, x / r.getWidth()) / sr * 2048, b1 = 20 * std::pow (1000.0f, (x + 2) / r.getWidth()) / sr * 2048; float v; if (b1 - b0 < 1) { const size_t i = jmin ((size_t) 1022, (size_t) b0); v = spec[i] + (b0 - (float) i) * (spec[i + 1] - spec[i]); } else { v = -90; for (size_t i = (size_t) b0; i <= jmin ((size_t) 1023, (size_t) b1); ++i) v = jmax (v, spec[i]); } const float y = jmap (v, -78.0f, -6.0f, r.getBottom(), r.getY() + 40); const float yy = jlimit (r.getY(), r.getBottom(), y); if (first) sp.startNewSubPath (r.getX() + x, yy); else sp.lineTo (r.getX() + x, yy); first = false; }
         g.setColour (modeCol[2]); g.strokePath (sp, PathStrokeType (1.3f));
         auto plot = [&] (std::function<float (float)> fn, Colour q, bool fill) { Path p; for (float x = 0; x <= r.getWidth(); x += 2) { const float y = Y (fn (20 * std::pow (1000.0f, x / r.getWidth()))); if (x > 0) p.lineTo (r.getX() + x, y); else p.startNewSubPath (r.getX(), y); } if (fill) area2 (g, p, r, r.getBottom(), q); else { g.setColour (q.withAlpha (0.55f)); g.strokePath (p, PathStrokeType (1.2f)); } };
-        if (df) { const int z = (int) get (pDfType) - fLp12; plot ([&] (float f) { return dB (resp (f, z / 2, z & 1, DigiFormer::freq (dfA), dfC)); }, c, true); return; }
+        if (df) { const int z = (int) get (pDfType) - fLp12; plot ([&] (float f) { return dB (resp (f, z / 2, z & 1, DigiFormer::freq (dfA), formerK (dfC))); }, c, true); return; }
         const bool on = pr.live().on; const auto ls = link(); float fc[2], rs[2]; for (int k = 0; k < 2; ++k) { fc[k] = on ? pr.live().cut[k].load() : jlimit (kCutMin, kCutMax, std::exp2 (ls.cut[k])); rs[k] = on ? pr.live().res[k].load() : ls.res[k]; }
-        const int lk = (int) get (pLink), t1 = (int) get (pType1), t2 = (int) get (pType2); auto h1 = [&] (float f) { return resp (f, t1 / 6, t1 & 1, fc[0], rs[0]); }; auto h2 = [&] (float f) { return resp (f, t2 / 6, t2 & 1, fc[1], rs[1]); };
+        const int lk = (int) get (pLink), t1 = (int) get (pType1), t2 = (int) get (pType2); auto h1 = [&] (float f) { return resp (f, t1 / 6, t1 & 1, fc[0], resToK (rs[0]), true); }; auto h2 = [&] (float f) { return resp (f, t2 / 6, t2 & 1, fc[1], resToK (rs[1]), true); };
         if (ls.second) { plot ([&] (float f) { return dB (h1 (f)); }, cream, false); plot ([&] (float f) { return dB (h2 (f)); }, modeCol[4], false); }
         plot ([&] (float f) { return dB (ls.second ? h1 (f) + h2 (f) : h1 (f)); }, c, true);
-        for (int k = 0; k < (lk >= lIndep ? 2 : 1); ++k) { const float f = get (k ? pCut2 : pCut1); const auto h = Point<float> (X (f), Y (dB (resp (f, 0, false, f, get (k ? pRes2 : pRes1))))); g.setColour (k ? modeCol[4] : cream); g.drawEllipse (Rectangle<float> (15, 15).withCentre (h), 2); g.setFont (font (13, true)); g.drawText (String (k + 1), Rectangle<float> (h.x + 9, h.y - 18, 20, 15), Justification::left); }
+        for (int k = 0; k < (lk >= lIndep ? 2 : 1); ++k) { const float f = get (k ? pCut2 : pCut1); const auto h = Point<float> (X (f), Y (dB (resp (f, 0, false, f, resToK (resKnob (get (k ? pRes2 : pRes1))))))); g.setColour (k ? modeCol[4] : cream); g.drawEllipse (Rectangle<float> (15, 15).withCentre (h), 2); g.setFont (font (13, true)); g.drawText (String (k + 1), Rectangle<float> (h.x + 9, h.y - 18, 20, 15), Justification::left); }
     }
     static float t2x (float t) { return std::pow (jlimit (0.0f, 1.0f, t / 15), 0.35f); }
     static float x2t (float x) { return 15 * std::pow (jlimit (0.0f, 1.0f, x), 1 / 0.35f); }

@@ -314,7 +314,8 @@ struct Svf
         const float a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2, v3 = x - s2;
         const float v1 = a1 * s1 + a2 * v3, v2 = s2 + a2 * s1 + a3 * v3;
         s1 = 2 * v1 - s1; s2 = 2 * v2 - s2;
-        return type == 2 ? k * v1 : type == 3 ? x - k * v1 - v2 : type == 4 ? x - k * v1 : v2;
+        return type == 5 ? v1 : type == 2 ? k * v1 :      // 5: Bandpass des Dual Filters, am Geraet ohne Pegelausgleich
+               type == 3 ? x - k * v1 - v2 : type == 4 ? x - k * v1 : v2;
     }
 };
 
@@ -470,10 +471,10 @@ private:
         const float tb = 0.0005f * std::pow (4000.0f, m[2]), ec = std::exp (-1 / (tb * sr)), amp = std::min (3.0f, std::sqrt (0.004f / tb)) * 1.2f; float in[kBlock];
         repT += kBlock / sr; if (repT > 0.11f && rep < (int) (15.99f * m[1])) { repT -= 0.11f; ++rep; exc = std::pow (0.86f, (float) rep); hit = Rng(); }     // jeder Anschlag regt gleich an, wie beim Original
         (void) rng; for (auto& x : in) { x = hit.next() * exc * amp; exc *= ec; }
-        const float dq = 0.68f - m[4], q = std::exp (dq * (11.2f + 10.7f * dq)), str = 1 + 0.35f * (2 * m[3] - 1);
+        const float dq = 0.68f - m[4], q = std::exp (dq * (11.2f + 10.7f * dq)), sp = 2 * m[3] - 1, base = stretchBase (sp);
         for (int k0 = 0; k0 < kModes; ++k0)
         {
-            const float k = (float) (k0 + 1), f = hz * std::pow (k, str); if (f > 0.45f * sr) break;
+            const float k = (float) (k0 + 1), f = hz * (1 + (k - 1) * std::pow (base, k)); if (f > 0.45f * sr) break;
             const float w = kTwoPi * f / sr, z = (float) k0, rr = std::exp (-0.11513f * q * (5 + z * (1.858f + z * (0.2976f + 0.02985f * z))) / sr), c1 = 2 * rr * std::cos (w), c2 = -rr * rr;
             const float g = std::sin (w) * partial (k0 + 1, m[0]) * 0.26f, pn = ((k0 & 1 ? 1.0f : -1.0f) * (k0 ? spread : 0) + 1) * 0.25f * kPi, pl = std::cos (pn), pr = std::sin (pn);
             float &a = y1[(size_t) k0], &b = y2[(size_t) k0];
@@ -481,6 +482,8 @@ private:
         }
     }
 public:
+    // Spread, gemessen ueber die obere Haelfte: Teilton n liegt bei 1 + (n - 1) * b^n mit b = 1 + s^3 / 2. Die untere Haelfte ist gespiegelt angenommen.
+    static float stretchBase (float s) { return 1 + 0.5f * s * s * s; }
     // Timbre im "Peak Mode", ueber den ganzen Weg gemessen: Spitzen alle 2 / Timbre Teiltoene, dazwischen bis 20 dB leiser
     static float partial (int n, float t) { const float u = (float) (n - 1) * t * 0.5f, d = std::abs (u - std::round (u)), dip = std::min (85 * d, 20.0f); return 0.56f * (n == 1 ? 1.0f : 0.33f * std::pow ((float) n, -0.13f)) * std::pow (10.0f, -dip / 20); }
 };
@@ -498,8 +501,15 @@ inline float driveCurve (int model, float x)
         default: { const float y = std::tanh (3 * x); return 0.9f * std::tanh (2.2f * y + 0.2f); }     // Cuff: zwei Stufen hintereinander
     }
 }
-// Daempfung aus Resonance. Gemessen ist Guete 80,4 bei 75 %; der Verlauf dazwischen ist noch geschaetzt.
-inline float resToK (float r) { return 0.0015f + 2 * std::pow (1 - r, 3.75f); }
+// Resonance, gemessen: der Regler laeuft ueber y = 1 - (1 - s)^2, Modulation zaehlt auf y, und y bestimmt die Daempfung k.
+// Bis y = 0,35 bleibt k praktisch bei 1,99. Stuetzstellen in 1/16-Schritten von y, dazwischen gerade im Logarithmus.
+inline float resKnob (float s) { return 1 - (1 - s) * (1 - s); }
+inline float resToK (float y)
+{
+    static const std::array<float, 17> l = [] { std::array<float, 17> a { 1.992f, 1.992f, 1.992f, 1.992f, 1.992f, 1.992f, 1.981f, 1.954f, 1.883f, 1.727f, 1.445f, 1.049f, 0.621f, 0.273f, 0.077f, 0.0125f, 0.001f }; for (auto& x : a) x = std::log (x); return a; }();
+    const float u = std::clamp (y, 0.0f, 1.0f) * 16; const int i = std::min (15, (int) u); return std::exp (l[(size_t) i] + (u - (float) i) * (l[(size_t) i + 1] - l[(size_t) i]));
+}
+inline float formerK (float r) { return 0.0015f + 2 * std::pow (1 - r, 3.75f); }      // Digital Former: geschaetzt
 constexpr float kSecondK = 1.992f;     // zweite Stufe der 24-dB-Filter: feste Guete 0,502 (gemessen)
 
 struct Filter      // ein Filter des Dual Filters, stereo. type = Art * 6 + Charakter * 2 + Flankensteilheit
@@ -507,7 +517,7 @@ struct Filter      // ein Filter des Dual Filters, stereo. type = Art * 6 + Char
     Svf s[2][2]; void reset() { for (auto& a : s) for (auto& b : a) b.reset(); }
     float run (int c, float x, int type, float g, float res)
     {
-        const int kind = type / 6, chr = (type / 2) % 3, t = kind == 0 ? 0 : kind == 1 ? 3 : 2; const float k = resToK (res);
+        const int kind = type / 6, chr = (type / 2) % 3, t = kind == 0 ? 0 : kind == 1 ? 3 : 5; const float k = resToK (res);
         constexpr float unit = 0.504f;                       // Amplitude eines Saegezahns bei vollem Pegel
         if (chr == 1) { const float z = x * 1.5907f, w = z / (1.6619f * unit); x = z / std::sqrt (1 + w * w); }      // sat, gemessen
         else if (chr == 2) x = std::clamp (x * 21.08f, -1.953f * unit, 1.953f * unit);                           // dirty, gemessen
@@ -545,7 +555,7 @@ struct DigiFormer
         else if (type == fRing) { const float inc = 10 * std::pow (600.0f, a) / sr; for (int i = 0; i < kBlock; ++i) { const float g = 1 - c + c * std::sin (kTwoPi * ph); ph += inc; if (ph >= 1) ph -= std::floor (ph); L[i] *= g; R[i] *= g; } }
         else
         {
-            const int z = type - fLp12, t = z / 2 == 0 ? 0 : z / 2 == 1 ? 3 : z / 2 == 2 ? 2 : 4; const float g = std::tan (kPi * std::min (freq (a), 0.45f * sr) / sr), k = resToK (c);
+            const int z = type - fLp12, t = z / 2 == 0 ? 0 : z / 2 == 1 ? 3 : z / 2 == 2 ? 2 : 4; const float g = std::tan (kPi * std::min (freq (a), 0.45f * sr) / sr), k = formerK (c);
             for (int e = 0; e < 2; ++e) for (int i = 0; i < kBlock; ++i) { float x = ch[e][i]; if (z & 1) x = s[e][0].run (x, g, t == 4 ? k : kSecondK, t); ch[e][i] = 12 * std::tanh (s[e][1].run (x, g, k, t) / 12); }
         }
     }
@@ -686,7 +696,7 @@ private:
         // Dual Filter
         float want[2]; for (int k = 0; k < 2; ++k) { want[k] = std::log2 (p[k ? pCut2 : pCut1]) + depth (1 + k) * en[1 + k] * kCutSpan + p[k ? pKey2 : pKey1] * (x.pitch - 64) / 12 + md[k ? dCut2 : dCut1] * kCutSpan; x.cut[k] = x.fresh ? want[k] : x.cut[k] + (want[k] - x.cut[k]) * 0.35f; }
         x.fresh = false;
-        const auto ls = linkFilters ((int) p[pLink], x.cut[0], x.cut[1], cl01 (p[pRes1] + md[dRes1]), cl01 (p[pRes2] + md[dRes2]));
+        const auto ls = linkFilters ((int) p[pLink], x.cut[0], x.cut[1], cl01 (resKnob (p[pRes1]) + md[dRes1]), cl01 (resKnob (p[pRes2]) + md[dRes2]));
         float fc[2], g[2]; for (int k = 0; k < 2; ++k) { fc[k] = std::clamp (std::exp2 (std::clamp (ls.cut[k], 0.0f, 17.0f)), kCutMin, std::min (kCutMax, 0.45f * sr)); g[k] = std::tan (kPi * fc[k] / sr); }
         const float da = cl01 (p[pDfAmt] + md[dDfAmt]), dc = cl01 (p[pDfCol] + md[dDfCol]); const int dt_ = (int) p[pDfType];
         const float drv = 1 + p[pDrive] * p[pDrive] * 14, comp = 1 / std::pow (drv, 0.6f);

@@ -41,8 +41,8 @@ Morning Meadow 4.0
 Slow Pollen 3.5
 Velvet Wall 1.5
 Vowel Choir Pad 5.0
-Opposition Drift 1.5
-Endless Garden 11.0
+Opposition Drift 0.5
+Endless Garden 6.5
 Winter Cells 5.5
 Brass Dusk 1.0
 Dark Mason 4.0
@@ -82,7 +82,7 @@ Pizzicato Field 17.0
 Marsh Koto 14.0
 Digital Rain 14.5
 Fold Pluck 11.5
-Bandpass Drip 22.0
+Bandpass Drip 22.5
 Comb Kite 20.0
 Comb Strings 6.5
 String Machine 5.5
@@ -94,22 +94,22 @@ Hive Choir 6.5
 Glass Voices 5.5
 Struck Metal 6.0
 Glass Bee 5.0
-Tower Bell 6.0
+Tower Bell 5.5
 Vibra Cell 2.5
 Marimba Clay 15.0
 Music Box 13.0
 Temple Bowl 2.0
 Ice Glocken 10.0
-Repeating Gong 2.0
+Repeating Gong 1.5
 Tubular Hive 4.0
 Particle Cloud 3.5
 Night Meadow 3.0
-Wind Tunnel 17.5
+Wind Tunnel 14.0
 Tectonic -1.0
 Deep Sea Cells 6.5
-Radio Pollen 18.5
+Radio Pollen 13.0
 Cathedral Dust 2.0
-Swarm Arrival 16.0
+Swarm Arrival 16.5
 Aurora Lines 5.0
 Space Between 2.5
 Shard Sequence 14.5
@@ -134,5 +134,5 @@ Closed Wing 9.5
 Open Wing 7.5
 Resonant Tom 18.0
 Zap 23.0
-Riser 15.5
+Riser 16.0
 Falling Comb 20.0

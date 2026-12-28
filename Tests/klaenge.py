@@ -19,6 +19,13 @@ def WF(s,lvl=.85,semi=0,fine=0,n=1,det=.4,warp=.5,sync=1,spr=.6,pan=0,dest=0): r
 def PT(pos=.3,lvl=.85,semi=0,fine=0,n=8,len=.7,spread=.1,trav=.5,jit=.3,spr=1,pan=0,dest=0): return _o(2,[pos,(n-1)/7,len,spread,trav],lvl,semi,fine,spr,pan,dest,warp=jit)
 def RS(tm=.5,lvl=.9,semi=0,fine=0,rep=1,exc=0,spread=.5,q=.68,spr=.6,pan=0,dest=0): return _o(3,[tm,(rep-1)/15.99+(.001 if rep>1 else 0),exc,spread,q],lvl,semi,fine,spr,pan,dest)
 def KN(tm=.3,r=1,lvl=.85,semi=0,fine=0,fb=0,d2=0,r2=1,uni=1,det=.35,spr=.6,pan=0,dest=0): return _o(4,[tm,(RAT.index(r)+.5)/12,fb,d2,(RAT.index(r2)+.5)/12],lvl,semi,fine,spr,pan,dest,uni=uni,det=det)
+KY=[1.992,1.992,1.992,1.992,1.992,1.992,1.981,1.954,1.883,1.727,1.445,1.049,.621,.273,.077,.0125,.001]
+def weg(r):
+    from math import log
+    k=.0015+2*(1-max(0,min(1,r)))**3.75
+    for i in range(5,16):
+        if KY[i]>=k>=KY[i+1]: return (i+(log(KY[i])-log(k))/(log(KY[i])-log(KY[i+1])))/16
+    return 0
 ALL=[]
 FERTIG={'Peak Bass','Sync Lead','Kernel Keys','Glass Horizon','Particle Cloud','Struck Metal','Wide Saws','Shard Sequence','Twin Peaks Pad','Comb Strings'}
 def P(cat,name,osc,f=('lp24',19912,.0,0,.3),fe=None,a=(.005,.6,.8,.3,.65),m='',l={},fx='',mono=0,f2=None,df=None,e={},**x):
@@ -49,6 +56,12 @@ def P(cat,name,osc,f=('lp24',19912,.0,0,.3),fe=None,a=(.005,.6,.8,.3,.65),m='',l
         if cat not in('Motion','Drums & FX'):
             mal('env1_a',2.5 if soft else 1,10); mal('env1_d',2,15)
             for i in(3,4,5): mal(f'env{i}_d',1.8,15)
+    # Resonance ist oben als Guete notiert (Kennlinie vor Messung 3); hier wird sie auf den gemessenen Reglerweg umgerechnet
+    neu={'res1':v['res1'],**({'res2':v['res2']} if 'res2' in v else {})}
+    for i in range(1,9):
+        t=v.get(f'mod{i}_dst')
+        if t in(26,28): r=v['res1' if t==26 else 'res2']; v[f'mod{i}_amt']=weg(r+v[f'mod{i}_amt'])-weg(r)
+    for q,r in neu.items(): v[q]=1-(1-weg(r))**.5
     if cat=='Bass':                                    # auf tiefen Tasten soll der Grundton hoerbar sein, nicht eine Oktave darunter
         for i in range(len(osc)): v[f'osc{i+1}_semi']+=12
     ALL.append((cat,name,v))

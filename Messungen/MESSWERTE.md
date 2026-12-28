@@ -8,8 +8,12 @@ Aufgenommen mit 48 kHz und 24 Bit, ausgewertet über die einzelnen Obertöne.
 | Cutoff | 8,1758 Hz × 2^(11,25·x), Obergrenze etwa 17,95 kHz | gemessen |
 | Filter 12 dB, ohne Resonanz | eine Stufe, Dämpfung k = 2 | gemessen |
 | Filter 24 dB | zwei Stufen, die zweite fest mit k = 1,99 | gemessen |
-| Resonanz fest auf 75 % | k = 0,0124 (Güte 80) | gemessen |
-| Resonanz, Verlauf dazwischen | offen: per Modulation gefahrene Werte passen nicht zum festen Wert | offen |
+| Resonanz, Reglerweg | y = 1 − (1 − s)², Modulation wird auf y addiert | gemessen |
+| Resonanz, Dämpfung k über y | bis 0,35: 1,99 · 0,5: 1,88 · 0,63: 1,45 · 0,75: 0,62 · 0,88: 0,077 · 0,94: 0,0125 · 1: etwa 0,001 | gemessen |
+| Hochpass, Bandpass 24 dB | gleiche zwei Stufen wie der Tiefpass, Bandpass ohne Pegelausgleich (Spitze 1/k) | gemessen |
+| sat, dirty mit Resonanz | Verzerrung liegt vor dem Filter | gemessen |
+| Stimmen | 1 bis 12 Stimmen addieren sich linear, kein Begrenzer | gemessen |
+| Velocity | Amplitude = (v/127)² | gemessen |
 | sat | y = 1,591x / √(1 + (0,957x)²), x = 1 ist ein Sägezahn mit vollem Pegel | gemessen |
 | dirty | y = 21,08x, begrenzt auf ±1,953 | gemessen |
 | Link, alle Zwei-Filter-Modi | beide Filter parallel, ungewichtet summiert, Filter 2 behält Type 2 | gemessen |
@@ -24,6 +28,7 @@ Aufgenommen mit 48 kHz und 24 Bit, ausgewertet über die einzelnen Obertöne.
 | Sync | Verhältnis 1 + 7x | gemessen |
 | Resonator, Ausklingen | 5 + 1,86z + 0,298z² + 0,030z³ dB/s bei Q = 0,68, z = Teilton − 1 | gemessen |
 | Resonator, Q | Faktor e^(d·(11,2 + 10,7d)), d = 0,68 − Q | gemessen von 0,42 bis 0,68 |
+| Resonator, Spread über 50 % | Teilton n bei 1 + (n − 1)·bⁿ, b = 1 + w³/2, w = 2·Spread − 1 | gemessen, untere Hälfte gespiegelt angenommen |
 | Resonator, Timbre (Peak Mode) | Spitzen alle 2/Timbre Teiltöne, dazwischen bis 20 dB leiser | gemessen, einige dB Streuung |
 
 ![Filter und Hüllkurve](../Bilder/vergleich-filter.png)
@@ -48,3 +53,5 @@ Die Preset-Dateien folgen der Formatbeschreibung des Projekts [ConvertWithMoss](
 | 6 und 7 Hochpass, Bandpass 24 dB | Kurvenform und Pegel bei Resonanz 50 % |
 | 8 und 9 sat, dirty mit Resonanz | Sitzt die Verzerrung vor oder im Filter? |
 | 10 Reso Spread | Nachholung aus Messung 2 |
+
+**Ergebnis:** Osmia 0.7.1 folgt der Aufnahme bei Resonanz, sat, Hoch- und Bandpass bis auf einen festen Pegelversatz von etwa 0,3 dB meist auf 0,1 bis 0,5 dB. Größere Abweichungen: Bandpass unter 30 Hz Cutoff (bis 6 dB), dirty bei Vollpegel in einzelnen Teiltönen (bis 4 dB), Resonator bei weitem Spread (3 dB zu leise). Nachrechnen: `Skripte/mess3.cpp` und `Skripte/cmp3.py`.
