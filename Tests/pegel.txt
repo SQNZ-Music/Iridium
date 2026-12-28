@@ -177,3 +177,11 @@ Chord Cloud 5.0
 Map Roulette 8.5
 Tempo Table 3.5
 Glass Exciter -1.0
+Arp Colony 18.0
+Swing Factory 7.0
+Glass Sequence 18.0
+Chord Machine 16.0
+Running Nectar 12.0
+Tremolo Tines 12.5
+Flanged Drone 7.0
+Pulsing Meadow 3.5

@@ -50,7 +50,7 @@ public:
 
     juce::AudioProcessorValueTreeState state;
     juce::MidiKeyboardState keys;
-    std::atomic<int> voices { 0 };
+    std::atomic<int> voices { 0 }; std::atomic<float> tempoNow { 120 }; std::atomic<bool> hostTempo { false };
     const osmia::Live& live() const { return engine.live; }
     double rate() const { return getSampleRate() > 0 ? getSampleRate() : 48000.0; }
 

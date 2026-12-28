@@ -307,6 +307,16 @@ P('Atmo','Chord Cloud',[X(PT(.3,.85,n=8,len=.85,spread=1,jit=.35),pitm=3,map2=7,
 P('Motion','Map Roulette',[X(PT(.45,.9,n=4,len=.35,spread=.75,jit=.2),pitm=4,map2=12,map3=7,map4=3,map5=10,gatk=.03,gdec=.6)],('lp24',6000,.15,0,.3),None,(.01,1,1,.5,.4),'whl>o13:-.6',fx='dm .3 dt .25 df .5 rm .25')
 P('Motion','Tempo Table',[X(WT('sync',0,.85,trav=.92,uni=2,det=.2),trvm=5,step=1),WF('sqr',.5,-12)],('lp24',2200,.3,.1,.3),(.001,.8,.4,.4),(.005,1,1,.3,.4),fx='cho .15 dm .25 dt .25 df .4 rm .18')
 P('Bells','Glass Exciter',[X(RS(.45,.95,exc=.45,q=.74,spread=.56),exc=1,f0=.1)],a=(.001,4,0,1.4,.55),fx='cho .15 dm .15 rm .3')
+# 0.12: Arpeggiator, Effektplaetze, Takt. FX: 1 Phaser 2 Flanger 3 Chorus 4 Drive 5 Delay 6 Reverb 7 EQ 8 Compressor 9 Tremolo
+DLY=dict(dl_sy=1,dl_hi=.25,dl_lo=.3)
+P('Motion','Arp Colony',[WF('saw',.8,n=3,det=.25),WF('sqr',.5,-12)],('lp24',900,.3,.3,.35),(.001,.3,.05,.2,.15),(.001,.5,.3,.15,.5),'l1>cut1:.14',{1:('tri',.1)},'cho .15 dm .3 df .5 rm .2',arp=1,arp_oc=2,arp_pt=5,arp_gt=.6,lfo1_sy=1,lfo1_dv=19,dl_l=9,**DLY)
+P('Motion','Swing Factory',[WT('pulse',.35,.85,uni=2,det=.2),WF('sine',.6,-12)],('lp24',1300,.35,.25,.4),(.001,.25,0,.2,.15),(.001,.45,.2,.12,.6),'l1>o10:.3',{1:('sine',.1)},'dm .22 df .4 rm .15',arp=1,arp_oc=2,arp_al=2,arp_pt=7,arp_sw=.62,lfo1_sy=1,lfo1_dv=17,dl_l=7,fx4=8,co_th=-24,**DLY)
+P('Motion','Glass Sequence',[X(RS(.5,.95,q=.62,spread=.54)),WT('glass',.4,.4,12)],('lp24',8000,.05,0,.3),None,(.001,1.6,0,.6,.5),'l1>o10:.2',{1:('tri',.2)},'dm .32 df .55 rm .3',arp=1,arp_oc=3,arp_al=6,arp_pt=9,dl_l=9,fx1=1,ph_mx=.35,ph_fb=.3,**DLY)
+P('Motion','Chord Machine',[WF('saw',.8,n=4,det=.3,spr=1),WF('sqr',.4,-12)],('lp24',1100,.25,.3,.3),(.001,.35,.1,.2,.2),(.001,.5,.25,.12,.5),'whl>cut1:.3',{},'dm .25 df .45 rm .22',arp=1,arp_so=6,arp_pt=8,arp_gt=.55,dl_l=9,fx1=1,ph_rt=.12,ph_mx=.45,**DLY)
+P('Bass','Running Nectar',[WF('saw',.85,-12),WF('sqr',.5,-12,5)],('lpsat24',260,.4,.33,.3),(.001,.2,0,.15,.14),(.001,.5,.5,.08,.5),fx='rm .03',arp=1,arp_pt=2,arp_oc=2,arp_gt=.7,fx1=4,dr_am=.25,dr_mx=.5,fx2=0,**MONO)
+P('Keys','Tremolo Tines',[KP('epiano',[.3,0,0,0,.3],.85)],a=(.002,2,.3,.35,.6),fx='rm .18',fx1=9,tr_dp=.55,tr_rt=4.8,tr_ph=1,fx2=1,ph_mx=.3,ph_rt=.25,ph_fb=.2)
+P('Lead','Flanged Drone',[WF('saw',.8,n=3,det=.3),WF('saw',.6,-12)],('lp24',3200,.2,.1,.3),(.01,.8,.5,.3),(.005,1,.95,.25,.4),VIB,V,'dm .25 df .4 rm .2',glide=.05,fx1=4,dr_ty=1,dr_am=.35,dr_mx=.6,fx4=2,fl_mx=.45,fl_rt=.12,fl_fb=.6,dl_l=9,**DLY,**MONO)
+P('Pad','Pulsing Meadow',[WT('draw',.4,.8,uni=3,det=.3,spr=1),WF('saw',.45,n=3,det=.35,spr=1)],('lp24',1500,.2,.08,.3),(1,3,.6,2),(.8,3,.95,2.4),'l1>vca:-.55 l2>cut1:.08',{1:('down',6),2:('sine',.1)},'cho .4 dm .25 df .5 rm .4',lfo1_sy=1,lfo1_dv=7,lfo1_md=1,ch_st=2,rv_md=.4,rv_co=.2,dl_l=9,**DLY)
 # Angeschlagene Klaenge: jeder Anschlag beginnt in derselben Phase
 for c,_,v in ALL:
     if c not in('Pad','Atmo','Strings','Motion'):

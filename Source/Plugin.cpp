@@ -19,16 +19,19 @@ static AudioProcessorValueTreeState::ParameterLayout makeLayout()
             const bool plain = d.unit.empty();
             const auto unit = String (d.unit);
             const bool deg = String (d.id).endsWith ("_phase");
-            auto text = [unit, plain, deg] (float v, int)
+            const bool endless = String (d.id).endsWith ("_dc");
+            auto text = [unit, plain, deg, endless] (float v, int)
             {
+                if (endless && v > 29.9f) return String ("Aus");
                 if (deg) return v > 0.999f ? String ("Frei") : String (roundToInt (v * 360)) + String::fromUTF8 (" \xc2\xb0");
                 if (plain) return String (roundToInt (v * 100)) + " %";
                 if (unit == "Hz" && v >= 1000) return String (v / 1000, 2) + " kHz";
                 if (unit == "s" && v < 1) return String (roundToInt (v * 1000)) + " ms";
                 return String (v, v >= 100 || unit == "ct" ? 0 : unit == "dB" ? 1 : 2) + " " + unit;
             };
-            auto parse = [unit, plain, deg] (const String& t)
+            auto parse = [unit, plain, deg, endless] (const String& t)
             {
+                if (endless && t.startsWithIgnoreCase ("a")) return 30.0f;
                 const float v = t.replaceCharacter (',', '.').getFloatValue();
                 if (deg) return t.startsWithIgnoreCase ("f") ? 1.0f : v / 360;
                 if (plain) return v / 100;
@@ -70,7 +73,10 @@ void OsmiaProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& mid)
     if (! tl.isLocked() || buf.getNumChannels() < 2) { buf.clear(); return; }
     for (size_t i = 0; i < raw.size(); ++i) engine.p[i] = raw[i]->load (std::memory_order_relaxed);
     if (const auto v = kver.load (std::memory_order_acquire); v != kseen) { kseen = v; for (size_t o = 0; o < kernel.size(); ++o) for (size_t i = 0; i < (size_t) osmia::kPatch; ++i) engine.kp[o][i] = kernel[o][i].load (std::memory_order_relaxed); }
-    if (auto* h = getPlayHead()) if (const auto q = h->getPosition()) if (const auto b = q->getBpm(); b && *b > 1) engine.bpm = (float) *b;
+    {   // Tempo vom Host, sonst der eigene Regler
+        float tempo = 0; double ppq = 0; bool run = false; if (auto* h = getPlayHead()) if (const auto q = h->getPosition()) { if (const auto b = q->getBpm()) tempo = (float) *b; if (const auto z = q->getPpqPosition(); z && q->getIsPlaying()) { ppq = *z; run = std::isfinite (ppq); } }
+        engine.transport (std::isfinite (tempo) ? jlimit (0.0f, 999.0f, tempo) : 0.0f, ppq, run); tempoNow = engine.bpm; hostTempo = tempo > 1;
+    }
     auto *l = buf.getWritePointer (0), *r = buf.getWritePointer (1);
     int at = 0;
     for (const auto m : mid)
@@ -87,7 +93,7 @@ void OsmiaProcessor::apply (const std::map<String, float>& v)
 {
     for (auto& d : osmia::defs())
     {
-        if (d.id == "vol") continue;
+        if (d.id == "vol" || d.id == "bpm") continue;
         auto* p = state.getParameter (d.id); const auto it = v.find (d.id); const float x = p->convertTo0to1 (it == v.end() ? d.def : it->second);
         if (std::abs (x - p->getValue()) < 1e-7f) continue;
         p->beginChangeGesture(); p->setValueNotifyingHost (x); p->endChangeGesture();
