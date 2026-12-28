@@ -25,7 +25,7 @@ enum EnvP { eA, eD, eS, eR, eVel, eAmt, eDly, eLoop, kEnvP };
 enum LfoP { lShape, lRate, lAmt, lWarp, lPol, lFade, kLfoP };
 enum P
 {
-    pLink = kOscs * kOscP, pDrive, pKey1, pKey2, pCut1, pRes1, pType1, pCut2, pRes2, pType2,
+    pLink = kOscs * kOscP, pDrive, pKey1, pKey2, pCut1, pRes1, pType1, pCut2, pRes2, pType2, pModel1, pModel2,
     pDfType, pDfAmt, pDfCol, pRouting, pRing12, pRing13,
     pEnv0,                                    // Amp, Filter 1, Filter 2, Free 1-3
     pLfo0 = pEnv0 + kEnvs * kEnvP,            // Reihenfolge wie LfoP
@@ -119,6 +119,7 @@ inline const std::vector<Def>& defs()
         c ("link", "Filter Link", { "Single", "Boost", "Twin Peaks", "Escaping", "Opposition", "Endless", "Independent", "Linked" }, 0);
         f ("drv", "Filter Drive", 0, 1, 0);  f ("key1", "Key Track 1", -1, 1, 0);  f ("key2", "Key Track 2", -1, 1, 0);
         for (int k = 1; k <= 2; ++k) { f ("cut" + S (k), "Cutoff " + S (k), kCutMin, 19912.2f, 19912.2f, 403, "Hz");  f ("res" + S (k), "Resonance " + S (k), 0, 1, 0);  c ("type" + S (k), "Filter Type " + S (k), ft, 0); }
+        c ("fmod1", "Filter 1 Model", { "Svf", "Largo", "Nave", "PPG", "Quantum" }, 0);  c ("fmod2", "Filter 2 Model", { "Svf", "Largo", "Nave", "PPG", "Quantum" }, 0);
         c ("dftype", "Former Type", { "Bypass", "Drive", "Gain", "Comb +", "Comb -", "Bit Crusher", "Ring Mod", "LP 12", "LP 24", "HP 12", "HP 24", "BP 12", "BP 24", "Notch 12", "Notch 24" }, 0);
         f ("dfamt", "Former Amount", 0, 1, 0.5f);  f ("dfcol", "Former Color", 0, 1, 0);  c ("route", "Routing", { "Filter > Former", "Former > Filter", "Parallel" }, 0);
         f ("ring12", "RingMod 1 > 2", 0, 1, 0);  f ("ring13", "RingMod 1 > 3", 0, 1, 0);
@@ -484,17 +485,22 @@ public:
 };
 
 //==============================================================================
-inline float driveCurve (int model, float x)
+constexpr float kUnit = 0.504f;                                // Amplitude eines Saegezahns bei vollem Pegel, Bezug aller Messungen
+// Drive-Kurven des Digital Formers, an einem Saegezahn vermessen. PNP, Tube, Diode und Cuff treffen die Aufnahme gut, PickUp und Crunch bei hohem Amount nur ungefaehr.
+inline float driveCurve (int model, float amount, float x)
 {
+    static const float G[6][5] = { { 0.87f, 2.61f, 12, 30, 55 }, { 2, 6.6f, 30, 80, 140 }, { 2.4f, 6.3f, 15, 97, 200 }, { 0.83f, 1.59f, 7.6f, 25, 45 }, { 1.2f, 12.9f, 50.7f, 195, 750 }, { 3.2f, 9.4f, 18, 30, 50 } };
+    const float q = std::clamp (amount * 5 - 1, 0.0f, 4.0f); const int i = std::min (3, (int) q); const float g = G[model][i] * std::pow (G[model][i + 1] / G[model][i], q - (float) i), u = x / kUnit; float y;
     switch (model)
     {
-        case 0: return std::tanh (x);
-        case 1: return x > 0 ? std::tanh (x) : 1.6f * std::tanh (x * 0.45f);
-        case 2: return 1.5f * (1 / (1.45f - 0.75f * std::tanh (x)) - 1 / 1.45f);
-        case 3: return x > 0 ? 1 - std::exp (-1.6f * x) : 0.35f * std::tanh (x);
-        case 4: return std::sin (1.6f * x);
-        default: { const float y = std::tanh (3 * x); return 0.9f * std::tanh (2.2f * y + 0.2f); }     // Cuff: zwei Stufen hintereinander
+        case 0: y = 0.66f * std::tanh (g * u / 0.66f); break;
+        case 1: y = 0.68f * (std::tanh (g * u / 0.68f - 1) + 0.76159f); break;
+        case 2: { const float z = g * u + 1.5f; y = 0.46154f - 1.5f / (1 + z * z); break; }
+        case 3: y = 0.68f * (std::tanh (g * u / 0.68f - 0.2f) + 0.19738f); break;
+        case 4: y = 0.35f * std::sin (g * u); break;
+        default: y = 0.63f * std::tanh (g * (u < 0 ? -1.0f : 1.0f) * std::pow (std::abs (u) + 1e-9f, 0.9f) / 0.63f);
     }
+    const float wet = std::min (1.0f, amount * 8); return x + wet * (y * kUnit - x);
 }
 // Resonance, gemessen: der Regler laeuft ueber y = 1 - (1 - s)^2, Modulation zaehlt auf y, und y bestimmt die Daempfung k.
 // Bis y = 0,35 bleibt k praktisch bei 1,99. Stuetzstellen in 1/16-Schritten von y, dazwischen gerade im Logarithmus.
@@ -504,53 +510,83 @@ inline float resToK (float y)
     static const std::array<float, 17> l = [] { std::array<float, 17> a { 1.992f, 1.992f, 1.992f, 1.992f, 1.992f, 1.992f, 1.981f, 1.954f, 1.883f, 1.727f, 1.445f, 1.049f, 0.621f, 0.273f, 0.077f, 0.0125f, 0.001f }; for (auto& x : a) x = std::log (x); return a; }();
     const float u = std::clamp (y, 0.0f, 1.0f) * 16; const int i = std::min (15, (int) u); return std::exp (l[(size_t) i] + (u - (float) i) * (l[(size_t) i + 1] - l[(size_t) i]));
 }
-inline float formerK (float r) { return 0.0015f + 2 * std::pow (1 - r, 3.75f); }      // Digital Former: geschaetzt
 constexpr float kSecondK = 1.992f;     // zweite Stufe der 24-dB-Filter: feste Guete 0,502 (gemessen)
+
+// Filtermodelle, an LP 24 dB vermessen: zwei Stufen, die erste ohne Resonanz (k = 2), die zweite traegt sie.
+// Largo laeuft am Geraet 45 Halbtoene hoeher als die Anzeige. Nave und PPG haben einen etwas tiefer liegenden ersten Teil.
+enum { fmSvf, fmLargo, fmNave, fmPpg, fmQuantum };
+struct FilterCoef { float g1 = 0.1f, k1 = kSecondK, g2 = 0.1f, k2 = 2, nl = 0; float f2 = 1000, f1 = 1000; };
+inline float modelK (int m, float y)
+{
+    y = std::clamp (y, 0.0f, 1.0f); if (m == fmSvf) return resToK (y); if (m == fmLargo) return y > 0.995f ? -0.002f : 2 * (1 - y) * (1 - y);
+    static const float Y[5] = { 0.504f, 0.654f, 0.803f, 0.898f, 1 }, K[3][5] = { { 0.150f, 0.050f, 0.014f, 0.007f, 0.005f }, { 0.167f, 0.054f, 0.011f, 0.004f, 0.003f }, { 0.3375f, 0.237f, 0.099f, 0.0155f, 0.003f } }, E[3] = { 3.69f, 3.54f, 2.53f };
+    const int r = m - fmNave; if (y <= Y[0]) return 2 * std::pow (1 - y, E[r]);      // unter der Haelfte nicht gemessen
+    int i = 0; while (i < 3 && y > Y[i + 1]) ++i; return K[r][i] * std::pow (K[r][i + 1] / K[r][i], (y - Y[i]) / (Y[i + 1] - Y[i]));
+}
+inline FilterCoef filterCoef (int m, float fc, float y, float sr)
+{
+    FilterCoef c; const float top = std::min (17950.0f, 0.45f * sr); float a = fc, b = fc, k = modelK (m, y); c.k1 = m == fmSvf ? kSecondK : 2.0f; c.nl = m == fmSvf || m == fmNave ? 0.0f : 0.0012f;
+    if (m == fmLargo)
+    {
+        const float f = std::min (top, fc * 13.4543f), w = kTwoPi * f / 44100, t = std::clamp ((2 - k) / 1.5f, 0.0f, 1.0f); a = f * (1 + 0.5f * w);
+        if (k < 0 && f > 9000) k = 0.01f;       // so hoch schwingt es nicht mehr von selbst
+        const float kk = k * std::max (0.25f, 1 - 0.36f * w * t); b = f * std::exp2 (t * 3.9f * w * std::max (0.0f, kk) / 12) * (1 + (1 - t) * 0.5f * w); k = kk;
+    }
+    else if (m == fmNave || m == fmPpg)
+    {
+        const float q = 40 / std::max (40.0f, fc); a = fc * std::exp2 (std::min (12.0f, -1.85f + 0.00108f * fc - q * q * 1.7f) / 12); b = fc * std::exp2 (std::min (12.0f, 0.00062f * fc * k) / 12);
+    }
+    a = std::min (a, top); b = std::min (b, top); c.g1 = std::tan (kPi * a / sr); c.g2 = std::tan (kPi * b / sr); c.k2 = k; c.f1 = a; c.f2 = b; return c;
+}
 
 struct Filter      // ein Filter des Dual Filters, stereo. type = Art * 6 + Charakter * 2 + Flankensteilheit
 {
     Svf s[2][2]; void reset() { for (auto& a : s) for (auto& b : a) b.reset(); }
-    float run (int c, float x, int type, float g, float res)
+    float run (int c, float x, int type, const FilterCoef& f)
     {
-        const int kind = type / 6, chr = (type / 2) % 3, t = kind == 0 ? 0 : kind == 1 ? 3 : 5; const float k = resToK (res);
-        constexpr float unit = 0.504f;                       // Amplitude eines Saegezahns bei vollem Pegel
-        if (chr == 1) { const float z = x * 1.5907f, w = z / (1.6619f * unit); x = z / std::sqrt (1 + w * w); }      // sat, gemessen
-        else if (chr == 2) x = std::clamp (x * 21.08f, -1.953f * unit, 1.953f * unit);                           // dirty, gemessen
-        if (type & 1) x = s[c][0].run (x, g, kSecondK, t);
-        return 12 * std::tanh (s[c][1].run (x, g, k, t) / 12);        // zaehmt nur extreme Resonanz
+        const int kind = type / 6, chr = (type / 2) % 3, t = kind == 0 ? 0 : kind == 1 ? 3 : 5;
+        if (chr == 1) { const float z = x * 1.5907f, w = z / (1.6619f * kUnit); x = z / std::sqrt (1 + w * w); }      // sat, gemessen
+        else if (chr == 2) x = std::clamp (x * 21.08f, -1.953f * kUnit, 1.953f * kUnit);                           // dirty, gemessen
+        if (type & 1) x = s[c][0].run (x, f.g1, f.k1, t);
+        const float b = s[c][1].s1, k = f.nl > 0 ? f.k2 + std::min (0.5f, f.nl * b * b) : f.k2;                    // haelt die Eigenschwingung der Modelle auf endlichem Pegel
+        return 12 * std::tanh (s[c][1].run (x, f.g2, k, t) / 12);        // zaehmt nur extreme Resonanz
     }
 };
 
 struct DigiFormer
 {
     Svf s[2][2]; std::vector<float> buf[2]; size_t w = 0; float hold[2] {}, cnt = 1, ph = 0, dcx[2] {}, dcy[2] {}, dly = 100;
-    void prepare (float sr) { for (auto& b : buf) b.assign ((size_t) (sr / 25) + 8, 0); w = 0; }
+    void prepare (float sr) { for (auto& b : buf) b.assign ((size_t) (sr / 10) + 8, 0); w = 0; }
     void reset() { for (auto& a : s) for (auto& b : a) b.reset(); for (auto& b : buf) std::fill (b.begin(), b.end(), 0.0f); hold[0] = hold[1] = dcx[0] = dcx[1] = dcy[0] = dcy[1] = 0; cnt = 1; }
-    static float freq (float a) { return 20 * std::pow (1000.0f, a); }
+    static float freq (float a) { return kCutMin * std::exp2 (kCutSpan * a); }                 // Ring Mod gemessen, Filtertypen angenommen
+    static float combFreq (float a) { return kCutMin * std::exp2 (127.0f / 12 * a); }           // gemessen; laenger als 100 ms wird die Verzoegerung nicht
+    static float gain (float a) { return a < 0.002f ? 0 : std::pow (10.0f, 6 * a - 2); }         // gemessen: 120 dB Regelweg ab -40 dB, ganz links stumm
+    static float bitStep (float a) { return 1.655f * kUnit * a * a; }                            // Hoehe einer Stufe
+    static float bitHold (float c) { const float q = 1 - c; return 1 / std::max (0.001f, q * q * q * q); }     // Abtastwerte bei 44,1 kHz
     void run (float* L, float* R, int type, float a, float c, float sr)
     {
         if (type == fBypass) return;
         float* ch[2] = { L, R };
         if (type == fDrive)
         {
-            const float g = 1 + a * a * 24, o = 1.1f / std::pow (g, 0.45f); const int md = std::min (5, (int) (c * 5.999f));
-            for (int k = 0; k < 2; ++k) for (int i = 0; i < kBlock; ++i) { const float y = driveCurve (md, ch[k][i] * g) * o; dcy[k] = y - dcx[k] + 0.9985f * dcy[k]; dcx[k] = y; ch[k][i] = dcy[k]; }
+            const int md = std::min (5, (int) (c * 5.999f));
+            for (int k = 0; k < 2; ++k) for (int i = 0; i < kBlock; ++i) { const float y = driveCurve (md, a, ch[k][i]); dcy[k] = y - dcx[k] + 0.9985f * dcy[k]; dcx[k] = y; ch[k][i] = dcy[k]; }
         }
-        else if (type == fGain) { const float g = std::pow (10.0f, (a - 0.5f) * 2.4f) * (c > 0.5f ? -1.0f : 1.0f); for (int i = 0; i < kBlock; ++i) { L[i] *= g; R[i] *= g; } }
+        else if (type == fGain) { const float g = gain (a), top = 1.85f * kUnit; for (int i = 0; i < kBlock; ++i) { L[i] = std::clamp (L[i] * g, -top, top); R[i] = std::clamp (R[i] * g, -top, top); } }
         else if (type == fCombP || type == fCombM)
         {
-            const float to = std::min ((float) buf[0].size() - 4, sr / (30 * std::pow (150.0f, a))), fb = (type == fCombP ? 0.97f : -0.97f) * c, dd = (to - dly) / kBlock, o = 1 / (1 + 0.6f * c); const size_t n = buf[0].size();
-            for (int i = 0; i < kBlock; ++i) { dly += dd; float x = (float) w - dly; if (x < 0) x += (float) n; const size_t j = std::min (n - 1, (size_t) x), j2 = j + 1 < n ? j + 1 : 0; const float fr = x - (float) j; for (int k = 0; k < 2; ++k) { const float d = buf[k][j] + fr * (buf[k][j2] - buf[k][j]), y = ch[k][i] + fb * d; buf[k][w] = std::clamp (y, -4.0f, 4.0f); ch[k][i] = y * o; } if (++w >= n) w = 0; }
+            const float to = std::min ({ (float) buf[0].size() - 4, 0.099986f * sr, sr / combFreq (a) }), fb = (type == fCombP ? 0.985f : -0.985f) * c, dd = (to - dly) / kBlock; const size_t n = buf[0].size();
+            for (int i = 0; i < kBlock; ++i) { dly += dd; float x = (float) w - dly; if (x < 0) x += (float) n; const size_t j = std::min (n - 1, (size_t) x), j2 = j + 1 < n ? j + 1 : 0; const float fr = x - (float) j; for (int k = 0; k < 2; ++k) { const float d = buf[k][j] + fr * (buf[k][j2] - buf[k][j]), y = ch[k][i] + fb * d; buf[k][w] = std::clamp (y, -1.9f, 1.9f); ch[k][i] = y; } if (++w >= n) w = 0; }
         }
         else if (type == fBits)
         {
-            const float q = std::exp2 (15 - 14 * a), step = 1 + 63 * c * c;
-            for (int i = 0; i < kBlock; ++i) { cnt += 1; if (cnt >= step) { cnt -= step; if (cnt > step) cnt = 0; hold[0] = std::round (L[i] * q) / q; hold[1] = std::round (R[i] * q) / q; } L[i] = hold[0]; R[i] = hold[1]; }
+            const float st = bitStep (a), step = std::max (1.0f, bitHold (c) * sr / 44100); auto q = [st] (float x) { return st < 1e-5f ? x : (std::floor (x / st) + 0.5f) * st; };
+            for (int i = 0; i < kBlock; ++i) { cnt += 1; if (cnt >= step) { cnt -= step; if (cnt > step) cnt = 0; hold[0] = q (L[i]); hold[1] = q (R[i]); } L[i] = hold[0]; R[i] = hold[1]; }
         }
-        else if (type == fRing) { const float inc = 10 * std::pow (600.0f, a) / sr; for (int i = 0; i < kBlock; ++i) { const float g = 1 - c + c * std::sin (kTwoPi * ph); ph += inc; if (ph >= 1) ph -= std::floor (ph); L[i] *= g; R[i] *= g; } }
+        else if (type == fRing) { const float inc = freq (a) / sr; for (int i = 0; i < kBlock; ++i) { const float g = 1 - c + c * std::sin (kTwoPi * ph); ph += inc; if (ph >= 1) ph -= std::floor (ph); L[i] *= g; R[i] *= g; } }
         else
         {
-            const int z = type - fLp12, t = z / 2 == 0 ? 0 : z / 2 == 1 ? 3 : z / 2 == 2 ? 2 : 4; const float g = std::tan (kPi * std::min (freq (a), 0.45f * sr) / sr), k = formerK (c);
+            const int z = type - fLp12, t = z / 2 == 0 ? 0 : z / 2 == 1 ? 3 : z / 2 == 2 ? 2 : 4; const float g = std::tan (kPi * std::min (freq (a), 0.45f * sr) / sr), k = resToK (resKnob (c));
             for (int e = 0; e < 2; ++e) for (int i = 0; i < kBlock; ++i) { float x = ch[e][i]; if (z & 1) x = s[e][0].run (x, g, t == 4 ? k : kSecondK, t); ch[e][i] = 12 * std::tanh (s[e][1].run (x, g, k, t) / 12); }
         }
     }
@@ -692,7 +728,7 @@ private:
         float want[2]; for (int k = 0; k < 2; ++k) { want[k] = std::log2 (p[k ? pCut2 : pCut1]) + depth (1 + k) * en[1 + k] * kCutSpan + p[k ? pKey2 : pKey1] * (x.pitch - 64) / 12 + md[k ? dCut2 : dCut1] * kCutSpan; x.cut[k] = x.fresh ? want[k] : x.cut[k] + (want[k] - x.cut[k]) * 0.35f; }
         x.fresh = false;
         const auto ls = linkFilters ((int) p[pLink], x.cut[0], x.cut[1], cl01 (resKnob (p[pRes1]) + md[dRes1]), cl01 (resKnob (p[pRes2]) + md[dRes2]));
-        float fc[2], g[2]; for (int k = 0; k < 2; ++k) { fc[k] = std::clamp (std::exp2 (std::clamp (ls.cut[k], 0.0f, 17.0f)), kCutMin, std::min (kCutMax, 0.45f * sr)); g[k] = std::tan (kPi * fc[k] / sr); }
+        float fc[2]; FilterCoef co[2]; for (int k = 0; k < 2; ++k) { fc[k] = std::clamp (std::exp2 (std::clamp (ls.cut[k], 0.0f, 17.0f)), kCutMin, std::min (kCutMax, 0.45f * sr)); co[k] = filterCoef ((int) p[k ? pModel2 : pModel1], fc[k], ls.res[k], sr); }
         const float da = cl01 (p[pDfAmt] + md[dDfAmt]), dc = cl01 (p[pDfCol] + md[dDfCol]); const int dt_ = (int) p[pDfType];
         const float drv = 1 + p[pDrive] * p[pDrive] * 14, comp = 1 / std::pow (drv, 0.6f);
         auto filters = [&] (float b[2][kBlock])
@@ -701,8 +737,8 @@ private:
             for (int c = 0; c < 2; ++c) for (int i = 0; i < kBlock; ++i)
             {
                 float s = b[c][i]; if (drv > 1.001f) s = std::tanh (s * drv) * comp;
-                const float a = x.f[0].run (c, s, t1, g[0], ls.res[0]);
-                b[c][i] = ls.second ? a + x.f[1].run (c, s, t2, g[1], ls.res[1]) : a;
+                const float a = x.f[0].run (c, s, t1, co[0]);
+                b[c][i] = ls.second ? a + x.f[1].run (c, s, t2, co[1]) : a;
             }
         };
         auto add = [] (float a[2][kBlock], float b[2][kBlock], float k) { for (int c = 0; c < 2; ++c) for (int i = 0; i < kBlock; ++i) a[c][i] += b[c][i] * k; };

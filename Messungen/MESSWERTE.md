@@ -93,3 +93,23 @@ Je Abschnitt 36 kurze Töne: sechs Stellungen des Modulationsrads mal sechs Velo
 | 1 bis 4: Largo, Nave, PPG, Quantum (LP 24 dB) | Cutoff offen bis 55 Hz | Resonanz 0 bis 100 % |
 | 5 bis 9: Former-Typen 1 bis 5 (Drive, Gain, Comb +, Comb −, Bit Crusher, Reihenfolge noch unbekannt) | Amount | Color |
 | 10: Ring Mod | Amount | Color |
+
+**Ergebnis.** y ist der Weg des Resonanzreglers nach Modulation (siehe oben), u der Pegel bezogen auf einen Sägezahn bei vollem Pegel.
+
+| Filtermodell | Aufbau (LP 24 dB) | Dämpfung k der Resonanzstufe |
+|---|---|---|
+| Quantum | wie Svf | y 0,50: 0,34 · 0,65: 0,24 · 0,80: 0,10 · 0,90: 0,016 |
+| Largo | 45 Halbtöne höher als angezeigt, Stufe 1 um den Faktor 1 + ω/2 höher (ω = 2πf/44100) | 2 · (1 − y)²; ganz oben schwingt es unter etwa 9 kHz von selbst |
+| Nave | Stufe 1 um −1,85 + 0,00108 · f Halbtöne verschoben | y 0,50: 0,15 · 0,65: 0,05 · 0,80: 0,014 · 0,90: 0,007 |
+| PPG | wie Nave | y 0,50: 0,17 · 0,65: 0,054 · 0,80: 0,011 |
+
+| Digital Former | Gesetz |
+|---|---|
+| Typnummern | 1 Drive, 2 Gain, 3 Comb +, 4 Comb −, 5 Bit Crusher, 6 Ring Mod |
+| Gain | −40 dB + 120 dB · Amount, ganz links stumm, begrenzt bei u = 1,85; Color ohne Wirkung |
+| Comb | f = 8,1758 Hz · 2^(127/12 · Amount), höchstens 100 ms; Rückkopplung = Color; y = x ± Color · y(t − 1/f) |
+| Bit Crusher | Stufenhöhe 1,655 · Amount² in u, Rundung mit halber Stufe Versatz; Abtastrate 44,1 kHz · (1 − Color)⁴, mindestens 44,1 Hz |
+| Ring Mod | Sinus mit 8,1758 Hz · 2^(11,25 · Amount); Color blendet vom Original zum Ringsignal |
+| Drive | Color wählt PNP, Tube, PickUp, Diode, Crunch, Cuff; Kurven als Stützstellen in `driveCurve` |
+
+Osmia 0.9 trifft die Filtermodelle, Ring Mod und die Kammfilter meist auf 0,2 dB, solange die Resonanz nicht ganz aufgedreht ist. PNP, Tube und Diode liegen meist unter 1 dB. PickUp, Crunch und Cuff sind bei hohem Amount nur ähnlich. Ungenau: volle Resonanz (bis 5 dB, Largo oberhalb 9 kHz mehr), Cutoff unter 100 Hz, Comb + ganz oben mit voller Rückkopplung. Nicht gemessen: Modelle mit 12 dB, Hoch- und Bandpass, die Filtertypen im Digital Former. Nachrechnen: `Skripte/mess5.cpp` und `Skripte/cmp5.py`.

@@ -251,11 +251,11 @@ struct View : Component
         const int t = (int) get (pDfType); const bool on = pr.live().on; const float a = on ? pr.live().former[0].load() : get (pDfAmt), c = on ? pr.live().former[1].load() : get (pDfCol); const auto col = modeCol[1];
         if (t >= fLp12) { filter (g, r, col, true, a, c); return; }
         grid (g, r, 12, 4); Path p; const char* tx = "";
-        if (t == fCombP || t == fCombM) { const float fb = (t == fCombP ? 0.97f : -0.97f) * c; curve (p, r, [&] (float x) { const float f = 20 * std::pow (1000.0f, x), d = 1 / (30 * std::pow (150.0f, a)); return jlimit (-1.0f, 1.0f, dB (1.0f / (1.0f - fb * std::polar (1.0f, -kTwoPi * f * d))) / 30); }, 1); tx = "Frequenzgang"; }
+        if (t == fCombP || t == fCombM) { const float fb = (t == fCombP ? 0.985f : -0.985f) * c; curve (p, r, [&] (float x) { const float f = 20 * std::pow (1000.0f, x), d = 1 / jmax (10.0f, DigiFormer::combFreq (a)); return jlimit (-1.0f, 1.0f, dB (1.0f / (1.0f - fb * std::polar (1.0f, -kTwoPi * f * d))) / 30); }, 1); tx = "Frequenzgang"; }
         else
         {
-            const float g0 = 1 + a * a * 24, o = 1.1f / std::pow (g0, 0.45f), q = std::exp2 (15 - 14 * a), n = 160 / (1 + 63 * c * c); const int md = jmin (5, (int) (c * 5.999f));
-            curve (p, r.reduced (0, 10), [&] (float x) { const float s = std::sin (kTwoPi * 2 * x); switch (t) { case fDrive: return 0.75f * driveCurve (md, s * g0) * o; case fGain: return s * 0.5f * std::pow (10.0f, (a - 0.5f) * 2.4f) * (c > 0.5f ? -1.0f : 1.0f); case fBits: return 0.8f * std::round (std::sin (kTwoPi * 2 * std::floor (x * n) / n) * q) / q; case fRing: return 0.85f * s * (1 - c + c * std::sin (kTwoPi * x * (3 + 60 * a))); default: return 0.6f * s; } }, 1); tx = t == fBypass ? "Bypass: Sinus unver\xc3\xa4ndert" : "Wirkung auf einen Sinus";
+            const float st = DigiFormer::bitStep (a), n = jmax (3.0f, 160 / std::sqrt (DigiFormer::bitHold (c))); const int md = jmin (5, (int) (c * 5.999f));
+            curve (p, r.reduced (0, 10), [&] (float x) { const float s = std::sin (kTwoPi * 2 * x); switch (t) { case fDrive: return 1.2f * driveCurve (md, a, s * 0.5f * kUnit) / kUnit; case fGain: return jlimit (-1.0f, 1.0f, s * 0.2f * DigiFormer::gain (a)); case fBits: { const float z = std::sin (kTwoPi * 2 * std::floor (x * n) / n) * kUnit; return jlimit (-1.0f, 1.0f, 0.8f * (st < 1e-4f ? z : (std::floor (z / st) + 0.5f) * st) / kUnit); } case fRing: return 0.85f * s * (1 - c + c * std::sin (kTwoPi * x * (3 + 60 * a))); default: return 0.6f * s; } }, 1); tx = t == fBypass ? "Bypass: Sinus unver\xc3\xa4ndert" : "Wirkung auf einen Sinus";
             if (t == fDrive) { g.setColour (cream); g.setFont (font (17)); g.drawText (String (driveNames()[(size_t) md]), r.withHeight (22), Justification::centredTop); }
         }
         area2 (g, p, r, r.getCentreY(), t ? col : dim); g.setColour (dim); g.setFont (font (14)); g.drawText (String::fromUTF8 (tx), r.withHeight (18), Justification::topRight);
@@ -270,9 +270,10 @@ struct View : Component
         for (float x = 0; x <= r.getWidth(); x += 2) { const float b0 = 20 * std::pow (1000.0f, x / r.getWidth()) / sr * 2048, b1 = 20 * std::pow (1000.0f, (x + 2) / r.getWidth()) / sr * 2048; float v; if (b1 - b0 < 1) { const size_t i = jmin ((size_t) 1022, (size_t) b0); v = spec[i] + (b0 - (float) i) * (spec[i + 1] - spec[i]); } else { v = -90; for (size_t i = (size_t) b0; i <= jmin ((size_t) 1023, (size_t) b1); ++i) v = jmax (v, spec[i]); } const float y = jmap (v, -78.0f, -6.0f, r.getBottom(), r.getY() + 40); const float yy = jlimit (r.getY(), r.getBottom(), y); if (first) sp.startNewSubPath (r.getX() + x, yy); else sp.lineTo (r.getX() + x, yy); first = false; }
         g.setColour (modeCol[2]); g.strokePath (sp, PathStrokeType (1.3f));
         auto plot = [&] (std::function<float (float)> fn, Colour q, bool fill) { Path p; for (float x = 0; x <= r.getWidth(); x += 2) { const float y = Y (fn (20 * std::pow (1000.0f, x / r.getWidth()))); if (x > 0) p.lineTo (r.getX() + x, y); else p.startNewSubPath (r.getX(), y); } if (fill) area2 (g, p, r, r.getBottom(), q); else { g.setColour (q.withAlpha (0.55f)); g.strokePath (p, PathStrokeType (1.2f)); } };
-        if (df) { const int z = (int) get (pDfType) - fLp12; plot ([&] (float f) { return dB (resp (f, z / 2, z & 1, DigiFormer::freq (dfA), formerK (dfC))); }, c, true); return; }
+        if (df) { const int z = (int) get (pDfType) - fLp12; plot ([&] (float f) { return dB (resp (f, z / 2, z & 1, DigiFormer::freq (dfA), resToK (resKnob (dfC)))); }, c, true); return; }
         const bool on = pr.live().on; const auto ls = link(); float fc[2], rs[2]; for (int k = 0; k < 2; ++k) { fc[k] = on ? pr.live().cut[k].load() : jlimit (kCutMin, kCutMax, std::exp2 (ls.cut[k])); rs[k] = on ? pr.live().res[k].load() : ls.res[k]; }
-        const int lk = (int) get (pLink), t1 = (int) get (pType1), t2 = (int) get (pType2); auto h1 = [&] (float f) { return resp (f, t1 / 6, t1 & 1, fc[0], resToK (rs[0]), true); }; auto h2 = [&] (float f) { return resp (f, t2 / 6, t2 & 1, fc[1], resToK (rs[1]), true); };
+        const int lk = (int) get (pLink), t1 = (int) get (pType1), t2 = (int) get (pType2); const FilterCoef co[2] = { filterCoef ((int) get (pModel1), fc[0], rs[0], sr), filterCoef ((int) get (pModel2), fc[1], rs[1], sr) };
+        auto one = [&] (float f, int t, const FilterCoef& q) { const auto a = resp (f, t / 6, false, q.f2, jmax (0.001f, q.k2), true); return t & 1 ? a * resp (f, t / 6, false, q.f1, q.k1, true) : a; }; auto h1 = [&] (float f) { return one (f, t1, co[0]); }; auto h2 = [&] (float f) { return one (f, t2, co[1]); };
         if (ls.second) { plot ([&] (float f) { return dB (h1 (f)); }, cream, false); plot ([&] (float f) { return dB (h2 (f)); }, modeCol[4], false); }
         plot ([&] (float f) { return dB (ls.second ? h1 (f) + h2 (f) : h1 (f)); }, c, true);
         for (int k = 0; k < (lk >= lIndep ? 2 : 1); ++k) { const float f = get (k ? pCut2 : pCut1); const auto h = Point<float> (X (f), Y (dB (resp (f, 0, false, f, resToK (resKnob (get (k ? pRes2 : pRes1))))))); g.setColour (k ? modeCol[4] : cream); g.drawEllipse (Rectangle<float> (15, 15).withCentre (h), 2); g.setFont (font (13, true)); g.drawText (String (k + 1), Rectangle<float> (h.x + 9, h.y - 18, 20, 15), Justification::left); }
@@ -635,7 +636,7 @@ struct Panel : Component, Timer
             {
                 const char* t[] = { "Cutoff ", "Resonance ", "Env Amount " }; auto* cp = pr.state.getParameter ("cut1");
                 for (int f = 0; f < 2; ++f) { const auto c = f ? modeCol[4] : modeCol[0]; knob (f * 3, f ? pCut2 : pCut1, t[0] + String (f + 1), c, [&L, cp, f] { return L.on ? cp->convertTo0to1 (jlimit (kCutMin, 19912.2f, L.cut[f].load())) : -1.0f; }); knob (f * 3 + 1, f ? pRes2 : pRes1, t[1] + String (f + 1), c); knob (f * 3 + 2, env (1 + f, eAmt), t[2] + String (f + 1), c); }
-                cellRow ({ { pType1, "Typ 1" }, { pLink, "Link" }, { pDrive, "Drive" }, { pKey1, "Key Track 1" }, { pKey2, "Key Track 2" }, { pType2, "Typ 2" } }, modeCol[0]);
+                cellRow ({ { pType1, "Typ 1" }, { pModel1, "Modell 1" }, { pLink, "Link" }, { pDrive, "Drive" }, { pKey1, "Key Track 1" }, { pKey2, "Key Track 2" }, { pModel2, "Modell 2" }, { pType2, "Typ 2" } }, modeCol[0]);
             }
         }
         else if (p == pgEnv)

@@ -2,6 +2,7 @@
 """Werksklaenge von Osmia. Erzeugt Source/Presets.h:  python3 Tests/klaenge.py
 Lautheit: Tests/pegel.txt enthaelt je Klang den gemessenen Ausgleich in dB (Tests/pegel.sh)."""
 import os
+from math import log
 H=os.path.dirname(os.path.abspath(__file__))
 SRC={'-':0,'l1':1,'l2':2,'l3':3,'l4':4,'l5':5,'l6':6,'fe1':7,'fe2':8,'e1':9,'e2':10,'e3':11,'amp':12,'vel':13,'whl':14,'at':15,'key':16,'rnd':17}
 DST={'cut1':25,'res1':26,'cut2':27,'res2':28,'dfa':29,'dfc':30,'pit':31,'vca':32}
@@ -22,24 +23,25 @@ def KN(tm=.3,r=1,lvl=.85,semi=0,fine=0,fb=0,d2=0,r2=1,uni=1,det=.35,spr=.6,pan=0
 KTPL={n:i for i,n in enumerate(['eigen','simple','double','stack','bell','epiano','add','ring','am','true','wtfm','noise'])}
 def KP(tpl,knobs,lvl=.8,semi=0,fine=0,uni=1,det=.3,spr=.6,pan=0,dest=0,**k): return _o(4,list(knobs),lvl,semi,fine,spr,pan,dest,uni=uni,det=det,tpl=KTPL[tpl],**k)
 KY=[1.992,1.992,1.992,1.992,1.992,1.992,1.981,1.954,1.883,1.727,1.445,1.049,.621,.273,.077,.0125,.001]
-def weg(r):
-    from math import log
+def weg(r,modell=None):
     k=.0015+2*(1-max(0,min(1,r)))**3.75
+    if modell and modell!='svf': return max(0,1-(k/2)**(1/dict(largo=2,nave=3.69,ppg=3.54,quantum=2.53)[modell]))      # jedes Filtermodell hat seine eigene Kennlinie
     for i in range(5,16):
         if KY[i]>=k>=KY[i+1]: return (i+(log(KY[i])-log(k))/(log(KY[i])-log(KY[i+1])))/16
     return 0
 ALL=[]
 FERTIG={'Peak Bass','Sync Lead','Kernel Keys','Glass Horizon','Particle Cloud','Struck Metal','Wide Saws','Shard Sequence','Twin Peaks Pad','Comb Strings'}
-def P(cat,name,osc,f=('lp24',19912,.0,0,.3),fe=None,a=(.005,.6,.8,.3,.65),m='',l={},fx='',mono=0,f2=None,df=None,e={},**x):
+def P(cat,name,osc,f=('lp24',19912,.0,0,.3),fe=None,a=(.005,.6,.8,.3,.65),m='',l={},fx='',mono=0,modell=None,f2=None,df=None,e={},**x):
     """osc Liste, f (Typ,Cutoff,Reso,EnvAmount,Keytrack), fe (A,D,S,R,Velo), a (A,D,S,R,Velo), m 'quelle>ziel:staerke ...', l {n:(form,hz,fade)}, fx 'cho dm dt df rs rm', e {1..3:(A,D,S,R)}"""
     v={}
     for i,o in enumerate(osc): v.update({f'osc{i+1}_{k}':z for k,z in o.items()})
     if len(osc) and 'osc1_lvl' not in v: v['osc1_lvl']=.85
     v.update(type1=FT[f[0]],cut1=f[1],res1=f[2],env1_m=f[3],key1=f[4],type2=1,key2=f[4])
+    if modell: v.update(fmod1=['svf','largo','nave','ppg','quantum'].index(modell))
     if fe: v.update(dict(zip(['env1_a','env1_d','env1_s','env1_r','env1_v'],fe)))
     if f2: v.update(link=LK[f2[0]],type2=FT[f2[1]]); v.update(dict(zip(['cut2','res2','env2_m'],f2[2:])))
     v.update(dict(zip(['env0_a','env0_d','env0_s','env0_r','env0_v'],a)))
-    if df: v.update(dftype=DF[df[0]],dfamt=df[1],dfcol=df[2])
+    if df: v.update(dftype=DF[df[0]],dfamt=df[1],dfcol=df[2])      # Former in alter Notation, Umrechnung unten
     for n,q in l.items(): v.update({f'lfo{n}_sh':LS[q[0]],f'lfo{n}_rt':q[1],f'lfo{n}_fd':q[2] if len(q)>2 else 0}); 
     for n,q in e.items(): v.update(dict(zip([f'env{n+2}_{z}' for z in 'adsr'],q)))
     ms=[z.replace(':','>').split('>') for z in m.split()]
@@ -66,12 +68,21 @@ def P(cat,name,osc,f=('lp24',19912,.0,0,.3),fe=None,a=(.005,.6,.8,.3,.65),m='',l
             for n in range(1,9):
                 if v.get(f'mod{n}_dst')==DST[f'o{i}{q}']: a=v[f'mod{n}_amt']; v[f'mod{n}_amt']=round(g(max(0,old+a))-g(old),4)
             v[f'osc{i}_m{q}']=round(g(old),4)
+    # Digital Former: Amount und Color von der frueheren Schaetzung auf die gemessenen Regelwege (Messung 5) umrechnen, Modulationen inbegriffen
+    if df:
+        t=df[0]; cl=lambda x:max(0,min(1,x)); lg=lambda f,o:cl(log(f/8.1758,2)/o)
+        am={'drive':lambda a:cl(.2+.2*log((1+24*a*a)/.87)/log(3.7)),'gain':lambda a:cl(((a-.5)*2.4+2)/6),'comb+':lambda a:lg(30*150**a,127/12),'comb-':lambda a:lg(30*150**a,127/12),'bits':lambda a:cl((2**-(15-14*a)/.834)**.5),'ring':lambda a:lg(10*600**a,11.25)}.get(t,lambda a:lg(20*1000**a,11.25))
+        co={'bits':lambda c:1-(1+63*c*c)**-.25}.get(t,(lambda c:1-(1-weg(c))**.5) if t[:2] in('lp','hp','bp','no') else (lambda c:c))
+        for n in range(1,9):
+            for d,q,o in((29,am,df[1]),(30,co,df[2])):
+                if v.get(f'mod{n}_dst')==d: z=v[f'mod{n}_amt']; v[f'mod{n}_amt']=round(q(cl(o+z))-q(o),4)
+        v['dfamt'],v['dfcol']=am(df[1]),co(df[2])
     # Resonance ist oben als Guete notiert (Kennlinie vor Messung 3); hier wird sie auf den gemessenen Reglerweg umgerechnet
     neu={'res1':v['res1'],**({'res2':v['res2']} if 'res2' in v else {})}
     for i in range(1,9):
         t=v.get(f'mod{i}_dst')
-        if t in(26,28): r=v['res1' if t==26 else 'res2']; v[f'mod{i}_amt']=weg(r+v[f'mod{i}_amt'])-weg(r)
-    for q,r in neu.items(): v[q]=1-(1-weg(r))**.5
+        if t in(26,28): r=v['res1' if t==26 else 'res2']; v[f'mod{i}_amt']=weg(r+v[f'mod{i}_amt'],modell)-weg(r,modell)
+    for q,r in neu.items(): v[q]=1-(1-weg(r,modell if q=='res1' else None))**.5
     if cat=='Bass':                                    # auf tiefen Tasten soll der Grundton hoerbar sein, nicht eine Oktave darunter
         for i in range(len(osc)): v[f'osc{i+1}_semi']+=12
     ALL.append((cat,name,v))
@@ -264,6 +275,18 @@ P('Lead','Feedback Reed',[KP('simple',[.06,0,.55,0,1])],('lp24',5000,0,0,.3),Non
 P('Atmo','Fractal Weather',[KP('true',[.004,0,.1,.3,1],uni=2,spr=1,k2_pitch=5,k2_hz=300,k2_s=1,k2_l1=1),KP('bell',[.05,.4,.1,1,1],lvl=.4)],('lp24',1800,.2,0,.2),None,(1.5,2,1,4),'l1>cut1:.1 l2>o10:.006',{1:('sine',.06),2:('tri',.11)},'dm .3 dt .7 df .55 rs .95 rm .5')
 P('Drums & FX','Kernel Clap',[KP('noise',[.7,.5,.2,.2,.35])],('bp12',1500,.25,0,0),None,(.001,.5,0,.2,.5),fx='rs .35 rm .16')
 P('Synth','True Chaos Stab',[KP('true',[.06,.1,.3,0,.35]),WF('saw',.6,-12,n=3,det=.3)],('lp24',2400,.2,.2,.3),(.001,.5,.1,.3),(.002,1,.5,.3,.4),fx='dm .2 dt .3 rm .22')
+
+# ---------------------------------------------------------------- Filtermodelle und Digital Former
+P('Bass','Nave Cellar',[WF('saw',.85,-12),WF('sqr',.6,-24)],('lp24',300,.22,.3,.3),(.001,.35,.05,.2,.12),(.002,1.2,.75,.12,.4),fx='rm 0',modell='nave',**MONO)
+P('Bass','Largo Weight',[WF('saw',.8,-12,n=2,det=.25),WF('sine',.8,-24)],('lp24',35,.3,.3,.3),(.001,.4,.1,.2,.1),(.002,1.3,.8,.12,.4),fx='rm 0',modell='largo',**MONO)
+P('Bass','Cuffed Root',[WF('saw',.85,-12)],('lp24',420,.2,.25,.3),(.001,.3,.05,.2,.1),(.002,1,.75,.1,.4),fx='rm 0',df=('drive',.35,1),**MONO)
+P('Lead','Wave Three',[WT('sync',.3,.85,uni=2,det=.2),WF('saw',.5,-12)],('lp24',1500,.3,.25,.4),(.001,.6,.3,.3,.1),(.004,1,.9,.25,.4),VIB+'at>cut1:.15',V,'cho .15 dm .22 rm .18',glide=.05,modell='ppg',**MONO)
+P('Lead','Crunch Pilot',[WF('saw',.7,0,n=2,det=.2),WF('sine',.6,-12)],('lp24',5000,.1,0,.3),None,(.004,1,.95,.2,.3),'l6>pit:.07 whl>dfa:.2 e1>dfa:.15',V,'dm .22 rm .18',df=('drive',.18,.8),e={1:(.001,.8,.2,.3)},glide=.05,**MONO)
+P('Pad','Quantum Veil',[WF('saw',.75,n=5,det=.4,spr=1),WT('glass',.4,.6,12,uni=3)],('lp24',900,.3,.12,.3),(1.2,3,.5,2),(.9,3,.95,2.6),'l1>cut1:.07',{1:('sine',.1)},'cho .3 rs .88 rm .42',modell='quantum')
+P('Pad','PPG Sunrise',[WT('pulse',.3,.8,uni=4,det=.35,spr=1),WT('peak',.2,.6,-12,uni=2)],('lp24',700,.28,.16,.3),(1.5,3,.5,2),(.7,3,.95,2.4),'l1>o10:.25 l2>cut1:.05',{1:('tri',.09),2:('sine',.13)},'cho .4 rs .85 rm .4',modell='ppg')
+P('Pluck','Nave Drops',[WF('sqr',.8,warp=.35),WF('saw',.6,12)],('lp24',500,.3,.38,.4),(.001,.35,0,.3,.12),(.001,1.1,0,.4,.5),fx='cho .15 dm .28 dt .33 df .45 rm .25',modell='nave')
+P('Motion','Ring Stepper',[WF('saw',.8,n=3,det=.3)],('lp24',3000,.2,0,.3),None,(.003,1,1,.25,.3),'l1>dfa:.35 l2>vca:-.7',{1:('sh',6),2:('up',6)},'dm .28 dt .25 df .5 rm .22',df=('ring',.55,.55))
+P('Atmo','Pickup Weather',[WF('saw',.6,-12,n=6,det=.5,spr=1),WF('pink',.25,warp=.7)],('lp24',1300,.25,0,.2),None,(1.6,2,1,3.6),'l1>dfa:.2 l2>cut1:.1',{1:('sine',.07),2:('sine',.05)},'dm .3 dt .7 df .5 rs .94 rm .48',df=('drive',.3,.4),modell='quantum')
 
 assert len({n for _,n,_ in ALL})==len(ALL)
 if __name__=='__main__':

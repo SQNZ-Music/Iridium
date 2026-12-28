@@ -46,7 +46,7 @@ Endless Garden 8.0
 Winter Cells 1.5
 Brass Dusk 1.0
 Dark Mason 4.0
-Shimmer Comb 4.0
+Shimmer Comb 1.0
 Notch Weaver 5.0
 Breath of Clay 3.5
 Fifth Element Pad 4.0
@@ -56,7 +56,7 @@ Frozen Pond 4.5
 High Shelf 3.5
 Kernel Keys 2.0
 Tine Memory 2.5
-Reed Cabinet 3.0
+Reed Cabinet 6.0
 Drawbar Stage 3.0
 Church Clay 0.0
 Pluck Clavichord 7.0
@@ -83,11 +83,11 @@ Marsh Koto 14.0
 Digital Rain 11.5
 Fold Pluck 11.5
 Bandpass Drip 22.5
-Comb Kite 19.5
-Comb Strings 6.5
+Comb Kite 16.0
+Comb Strings 3.0
 String Machine 5.0
 Chamber Bows 5.5
-Solo Bow 15.5
+Solo Bow 14.0
 Low Section 5.5
 Tremolo Field 5.0
 Hive Choir 6.0
@@ -107,7 +107,7 @@ Night Meadow 3.0
 Wind Tunnel 14.5
 Tectonic -1.0
 Deep Sea Cells 6.5
-Radio Pollen 13.0
+Radio Pollen 12.0
 Cathedral Dust 3.0
 Swarm Arrival 16.5
 Aurora Lines 4.5
@@ -115,7 +115,7 @@ Space Between -0.5
 Shard Sequence 14.0
 Sixteenth Gate 1.0
 Random Hive 1.0
-Pulsing Comb 3.0
+Pulsing Comb -0.5
 Wavetable Machine 2.0
 Step Vowels 6.0
 Loop Envelopes 0.5
@@ -130,14 +130,14 @@ Pulse Width Choir 0.5
 Metal Chords 9.5
 Mason Kick 18.5
 Clay Snare 19.0
-Closed Wing 8.0
-Open Wing 5.0
+Closed Wing 20.0
+Open Wing 14.5
 Resonant Tom 18.0
 Zap 23.0
 Riser 16.0
-Falling Comb 20.5
+Falling Comb 16.0
 Six Tines 0.5
-Broken Rhodium 4.0
+Broken Rhodium 5.0
 Drawbar Kernels -2.0
 Kernel Carillon 1.5
 Inharmonic Rain 0.0
@@ -151,3 +151,13 @@ Feedback Reed 10.0
 Fractal Weather -7.5
 Kernel Clap 24.0
 True Chaos Stab 5.0
+Nave Cellar 15.5
+Largo Weight 14.5
+Cuffed Root 13.0
+Wave Three 11.0
+Crunch Pilot 14.5
+Quantum Veil 4.0
+PPG Sunrise 1.0
+Nave Drops 10.0
+Ring Stepper 7.5
+Pickup Weather -1.0

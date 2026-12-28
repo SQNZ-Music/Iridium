@@ -23,13 +23,20 @@ int main (int argc, char** argv)
     }
     // Kernel-Seiten zeichnen
     {
-        OsmiaProcessor p; p.setPlayConfigDetails (0, 2, 48000, 512); p.prepareToPlay (48000, 512); int i = 0; for (; i < 200; ++i) { p.loadPreset (i); if (p.state.state["preset"].toString() == "Kernel Carillon") break; }
+        OsmiaProcessor p; p.setPlayConfigDetails (0, 2, 48000, 512); p.prepareToPlay (48000, 512); int i = 0; for (; i < 300; ++i) { p.loadPreset (i); if (p.state.state["preset"].toString() == "Kernel Carillon") break; }
         std::unique_ptr<AudioProcessorEditor> e (p.createEditor()); e->setSize (1280, 848); auto press = [&] (const String& id) { if (auto* b = dynamic_cast<Button*> (find (*e, id))) b->onClick(); while (juce::detail::dispatchNextMessageOnSystemQueue (true)) {} };
+        for (int t : { 0, 1 })
+        {
+            for (int q = 0; q < 300; ++q) { p.loadPreset (q); if (p.state.state["preset"].toString() == (t ? "Ring Stepper" : "Wave Three")) break; }
+            if (t == 0) press ("filter"); else press ("filter"); auto img = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f); auto o = out.getChildFile ("modell_" + String (t) + ".png"); o.deleteFile(); FileOutputStream os (o); PNGImageFormat().writeImageToStream (img, os);
+        }
+        for (int q = 0; q < 300; ++q) { p.loadPreset (q); if (p.state.state["preset"].toString() == "Kernel Carillon") break; }
+        press ("osc1");
         for (int t : { 0, 3, 7 }) { press ("ktab" + String (t)); auto img = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f); auto o = out.getChildFile ("kernel_" + String (t) + ".png"); o.deleteFile(); FileOutputStream os (o); PNGImageFormat().writeImageToStream (img, os); }
     }
     // Alle Werksklaenge laden, dann einen eigenen Klang samt Sample speichern und zuruecklesen
     {
-        OsmiaProcessor p; for (int i = 0; i < 200; ++i) p.loadPreset (i);
+        OsmiaProcessor p; for (int i = 0; i < 300; ++i) p.loadPreset (i);
         p.loadPreset (12); auto smp = std::make_shared<osmia::Sample>(); smp->name = "Probe"; smp->rate = 44100; for (int i = 0; i < 5000; ++i) smp->data.push_back (std::sin ((float) i * 0.05f)); p.setSample (smp); p.setPatch (1, osmia::templatePatch (4)); p.kset (1, osmia::kern (3, osmia::kRat), 9.5f); p.kset (1, osmia::kmac (4, 5, 0), 17);
         const auto n = String::fromUTF8 ("Selbsttest \xc3\xa4/1"); const auto f = OsmiaProcessor::userFile (n); if (! p.saveUser (n, "Pad") || ! f.existsAsFile()) { puts ("SPEICHERN"); return 3; }
         OsmiaProcessor q; q.state.getParameter ("vol")->setValueNotifyingHost (0.3f); const float vol = q.state.getRawParameterValue ("vol")->load();
