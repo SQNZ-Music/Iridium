@@ -38,7 +38,7 @@ Beide Bilder zeigen den Iridium breit und hell, Osmia dünn.
 
 ## Ablauf
 
-Jede MIDI-Datei läuft mit 120 BPM und hat zehn Abschnitte zu je 20 Takten. Programmwechsel rufen die Favoriten in Set 6 auf: Messung 1 die Plätze 1 bis 10, Messung 2 und 3 die Plätze 11 bis 20. Das jeweils erste Preset vorher von Hand laden.
+Jede MIDI-Datei läuft mit 120 BPM und hat zehn Abschnitte zu je 20 Takten. Programmwechsel rufen die Favoriten in Set 6 auf: Messung 1 die Plätze 1 bis 10, Messung 2 bis 4 die Plätze 11 bis 20. Das jeweils erste Preset vorher von Hand laden.
 
 Für Messung 1 die Link-Modi (Abschnitte 4 bis 7) aus „Mess 3-7 Resonanz Link“ ableiten und einzeln speichern. Bass Boost und Compression am Gerät sowie Low Cut am Interface ausschalten.
 
@@ -55,3 +55,15 @@ Die Preset-Dateien folgen der Formatbeschreibung des Projekts [ConvertWithMoss](
 | 10 Reso Spread | Nachholung aus Messung 2 |
 
 **Ergebnis:** Osmia 0.7.1 folgt der Aufnahme bei Resonanz, sat, Hoch- und Bandpass bis auf einen festen Pegelversatz von etwa 0,3 dB meist auf 0,1 bis 0,5 dB. Größere Abweichungen: Bandpass unter 30 Hz Cutoff (bis 6 dB), dirty bei Vollpegel in einzelnen Teiltönen (bis 4 dB), Resonator bei weitem Spread (3 dB zu leise). Nachrechnen: `Skripte/mess3.cpp` und `Skripte/cmp3.py`.
+
+### Messung 4: Kernel
+
+Alle Kernels sind Sinus, K1 moduliert K2 oder wird direkt ausgegeben. Das Modulationsrad fährt über das mittlere Makro.
+
+| Abschnitt | Frage |
+|---|---|
+| 1 bis 3 FM Linear, Quad, dB | Wie stark moduliert K1 je nach Level und Level Scale? |
+| 4 Feedback | Stärke der Selbstmodulation |
+| 5 Ratio | Welcher Reglerwert ergibt welches Tonhöhenverhältnis? |
+| 6 und 7 Attack, Decay | Zeiten und Form der Kernel-Hüllkurve |
+| 8 bis 10 True FM, Ring, AM | Wirkung der übrigen Modulationsarten |
