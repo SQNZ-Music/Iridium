@@ -113,3 +113,7 @@ Je Abschnitt 36 kurze Töne: sechs Stellungen des Modulationsrads mal sechs Velo
 | Drive | Color wählt PNP, Tube, PickUp, Diode, Crunch, Cuff; Kurven als Stützstellen in `driveCurve` |
 
 Osmia 0.9 trifft die Filtermodelle, Ring Mod und die Kammfilter meist auf 0,2 dB, solange die Resonanz nicht ganz aufgedreht ist. PNP, Tube und Diode liegen meist unter 1 dB. PickUp, Crunch und Cuff sind bei hohem Amount nur ähnlich. Ungenau: volle Resonanz (bis 5 dB, Largo oberhalb 9 kHz mehr), Cutoff unter 100 Hz, Comb + ganz oben mit voller Rückkopplung. Nicht gemessen: Modelle mit 12 dB, Hoch- und Bandpass, die Filtertypen im Digital Former. Nachrechnen: `Skripte/mess5.cpp` und `Skripte/cmp5.py`.
+
+## Nicht gemessen: Timbre-Seite der Oszillatoren (0.10)
+
+Alle Messungen liefen mit den Grundstellungen des Geräts (Brilliance 0, Keytrack 100 %, Skew 0,25, Q Curve 0,32, HiCut 0,10, F0 Boost 0,15, Timbre Mode Peak Mod). Dort bleibt Osmia bei den gemessenen Kurven. Was diese Regler abseits der Grundstellung tun, folgt der Beschreibung im Handbuch, die Stärke ist geschätzt.

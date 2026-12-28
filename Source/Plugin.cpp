@@ -18,16 +18,19 @@ static AudioProcessorValueTreeState::ParameterLayout makeLayout()
             else if (d.mid > 0) r.setSkewForCentre (d.mid);
             const bool plain = d.unit.empty();
             const auto unit = String (d.unit);
-            auto text = [unit, plain] (float v, int)
+            const bool deg = String (d.id).endsWith ("_phase");
+            auto text = [unit, plain, deg] (float v, int)
             {
+                if (deg) return v > 0.999f ? String ("Frei") : String (roundToInt (v * 360)) + String::fromUTF8 (" \xc2\xb0");
                 if (plain) return String (roundToInt (v * 100)) + " %";
                 if (unit == "Hz" && v >= 1000) return String (v / 1000, 2) + " kHz";
                 if (unit == "s" && v < 1) return String (roundToInt (v * 1000)) + " ms";
                 return String (v, v >= 100 || unit == "ct" ? 0 : unit == "dB" ? 1 : 2) + " " + unit;
             };
-            auto parse = [unit, plain] (const String& t)
+            auto parse = [unit, plain, deg] (const String& t)
             {
                 const float v = t.replaceCharacter (',', '.').getFloatValue();
+                if (deg) return t.startsWithIgnoreCase ("f") ? 1.0f : v / 360;
                 if (plain) return v / 100;
                 if (t.containsIgnoreCase ("k")) return v * 1000;
                 if (unit == "s" && t.containsIgnoreCase ("ms")) return v / 1000;
@@ -131,6 +134,8 @@ bool OsmiaProcessor::loadUser (const File& f)
 {
     const auto x = parseXML (f); if (x == nullptr || ! x->hasTagName ("OSMIA_PRESET")) return false;
     std::map<String, float> v; for (auto* e : x->getChildWithTagNameIterator ("P")) { const float z = (float) e->getDoubleAttribute ("v"); if (std::isfinite (z)) v[e->getStringAttribute ("id")] = z; }
+    for (int o = 1; o <= osmia::kOscs; ++o)                   // vor 0.10 begann eine einzelne Welle immer in Phase 0
+        if (const auto id = "osc" + String (o) + "_"; v.count (id + "rst") == 0 && v[id + "m1"] < 0.001f) v[id + "rst"] = 1;
     if (auto* k = x->getChildByName ("KERNEL")) readKernel (ValueTree::fromXml (*k));
     else for (int o = 0; o < osmia::kOscs; ++o)               // Klang aus 0.7: alter Kernel
     {
@@ -227,6 +232,11 @@ void OsmiaProcessor::setStateInformation (const void* data, int size)
         if ((int) par ("mode")["value"] != osmia::mKernel) continue;
         float q[osmia::kMacros]; for (int j = 0; j < osmia::kMacros; ++j) q[j] = (float) (double) par ("m" + String (j))["value"];
         setPatch (o, osmia::legacyPatch (q)); for (int j = 0; j < osmia::kMacros; ++j) par ("m" + String (j)).setProperty ("value", (double) q[j], nullptr);
+    }
+    for (int o = 1; o <= osmia::kOscs; ++o)                   // vor 0.10 begann eine einzelne Welle immer in Phase 0
+    {
+        const auto id = "osc" + String (o) + "_"; if (t.getChildWithProperty ("id", id + "rst").isValid() || (double) t.getChildWithProperty ("id", id + "m1")["value"] >= 0.001) continue;
+        ValueTree q ("PARAM"); q.setProperty ("id", id + "rst", nullptr); q.setProperty ("value", 1.0, nullptr); t.appendChild (q, nullptr);
     }
     state.replaceState (t);
 }

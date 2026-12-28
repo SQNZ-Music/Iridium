@@ -288,6 +288,26 @@ P('Pluck','Nave Drops',[WF('sqr',.8,warp=.35),WF('saw',.6,12)],('lp24',500,.3,.3
 P('Motion','Ring Stepper',[WF('saw',.8,n=3,det=.3)],('lp24',3000,.2,0,.3),None,(.003,1,1,.25,.3),'l1>dfa:.35 l2>vca:-.7',{1:('sh',6),2:('up',6)},'dm .28 dt .25 df .5 rm .22',df=('ring',.55,.55))
 P('Atmo','Pickup Weather',[WF('saw',.6,-12,n=6,det=.5,spr=1),WF('pink',.25,warp=.7)],('lp24',1300,.25,0,.2),None,(1.6,2,1,3.6),'l1>dfa:.2 l2>cut1:.1',{1:('sine',.07),2:('sine',.05)},'dm .3 dt .7 df .5 rs .94 rm .48',df=('drive',.3,.4),modell='quantum')
 
+# ---------------------------------------------------------------- 0.10: Timbre-Seite der Oszillatoren
+def X(o,**k): return {**o,**k}
+P('Synth','Formant Prism',[X(WT('vowel',.2,.85,spec=.62,uni=2,det=.25),bril=.85,ktrk=.2)],('lp24',9000,.1,0,.3),None,(.01,1.5,.7,.35,.5),'l1>o10:.4 vel>o11:.08',{1:('tri',.22)},'cho .2 dm .2 rm .22')
+P('Lead','Talking Bee',[X(WT('vowel',.1,.9,spec=.58),bril=.6,ktrk=0),WF('saw',.35,-12)],('lp24',6000,.15,0,.3),None,(.006,1,.95,.2,.4),VIB+'whl>o10:.6 e1>o10:.35',V,'dm .22 rm .2',e={1:(.12,.6,.3,.3)},glide=.05,**MONO)
+P('Keys','Eight Bit Parlour',[X(WT('draw',.45,.85),qual=1,fx=4),X(WT('pulse',.3,.5,12),qual=1)],('lp12',6500,.1,.06,.4),(.001,.8,.2,.3,.1),(.002,2,.45,.3,.6),fx='cho .2 rm .14')
+P('Bass','Harsh Hive',[X(WT('sync',.25,.85,-12),qual=2),WF('sine',.8,-24)],('lp24',600,.25,.28,.3),(.001,.35,.1,.2,.12),(.002,1.2,.8,.12,.5),'whl>o10:.4',fx='rm 0',**MONO)
+P('Pad','Endless Table',[X(WT('glass',.0,.8,uni=4,det=.3,spr=1,trav=.62),trvm=3,wrap=1,bril=.3),WF('sine',.5,-12)],('lp24',5200,.1,0,.3),None,(1.2,3,.95,2.6),'l1>cut1:.06',{1:('sine',.11)},'cho .3 rs .88 rm .4')
+P('Motion','Stepped Glacier',[X(WT('shard',.1,.85,trav=.8,uni=2,det=.2),trvm=1,step=1),WT('shard',.5,.5,-12)],('lp24',2600,.3,.1,.3),(.4,1.5,.5,1),(.02,1,1,.6,.4),'l1>cut1:.12',{1:('sine',.3)},'dm .28 dt .3 df .5 rm .25')
+P('Synth','Four Lane Chord',[X(WF('saw',.85,n=4,det=.3,spr=1),st2=7,st3=12,st4=3)],('lp24',1400,.25,.25,.35),(.001,.6,.2,.4,.15),(.003,1.5,.6,.3,.5),fx='cho .25 dm .24 dt .33 df .4 rm .22')
+P('Pluck','Square Chime',[X(RS(.9,.95,q=.62),colm=2,f0=.3,sprm=1),RS(.5,.4,12,q=.55)],a=(.001,3,.0,.8,.6),fx='cho .12 dm .22 rm .25')
+P('Strings','Bowed Comb',[X(RS(.55,.95,exc=.93,q=.7,spr=.8),colm=3,atk=.55,hic=.3)],('lp24',7000,.05,0,.3),None,(.08,1,1,.7,.4),'l1>o10:.12 l6>pit:.03',{1:('tri',.25),**V},'cho .25 rs .75 rm .32')
+P('Drums & FX','Bouncing Bead',[X(RS(.7,.95,rep=16,q=.5,spread=.62),acc=.55,sprm=1)],a=(.001,3,.6,.6,.5),fx='dm .15 dt .21 rm .28')
+P('Atmo','Random Pollen',[X(PT(.35,.85,n=6,len=.55,spread=.75,jit=.5),pitm=2,gatk=.08,gdec=.7),PT(.6,.5,-12,n=5,len=.9)],('lp24',4200,.1,0,.2),None,(1.4,2,1,3.4),'l1>o10:.2',{1:('sine',.05)},'dm .32 dt .55 df .5 rs .92 rm .46')
+P('Synth','Tape Loop',[X(PT(0,.85,spr=.5),smpm=2),X(PT(.4,.55,12,spr=.5),smpm=2)],('lp24',3200,.15,.1,.3),(.01,1.5,.4,.6),(.02,1,.95,.5,.4),'l1>pit:.05',{1:('sine',.5)},'cho .3 rm .25')
+# Angeschlagene Klaenge: jeder Anschlag beginnt in derselben Phase
+for c,_,v in ALL:
+    if c not in('Pad','Atmo','Strings','Motion'):
+        for i in(1,2,3):
+            if v.get(f'osc{i}_mode')==1 and v[f'osc{i}_m1']==0: v[f'osc{i}_rst']=1
+
 assert len({n for _,n,_ in ALL})==len(ALL)
 if __name__=='__main__':
     tr={}

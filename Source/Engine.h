@@ -20,7 +20,11 @@ constexpr float kCutMin = 8.1758f, kCutSpan = 11.25f, kCutMax = 17950.0f;
 
 //==============================================================================
 // Parameter
-enum OscP { oMode, oTable, oSemi, oFine, oM0, oM1, oM2, oM3, oM4, oLevel, oPan, oUnison, oDetune, oSpread, oWarp, oDest, kOscP };
+enum OscP { oMode, oTable, oSemi, oFine, oM0, oM1, oM2, oM3, oM4, oLevel, oPan, oUnison, oDetune, oSpread, oWarp, oDest,
+            oBril, oKtrk, oPhase, oTrvM, oWrap, oStep, oQual, oFx,            // Wavetable
+            oSt1, oSt2, oSt3, oSt4, oRst,                                     // Waveform
+            oColM, oSprM, oSkew, oQCur, oHiC, oF0, oAtk, oAcc,                // Resonator
+            oSmpM, oPitM, oGTrv, oGate, oGAtk, oGDec, kOscP };                // Particle
 enum EnvP { eA, eD, eS, eR, eVel, eAmt, eDly, eLoop, kEnvP };
 enum LfoP { lShape, lRate, lAmt, lWarp, lPol, lFade, kLfoP };
 enum P
@@ -114,6 +118,17 @@ inline const std::vector<Def>& defs()
             f (s + "lvl", t + "Level", 0, 1, o == 0 ? 1.0f : 0);  f (s + "pan", t + "Pan", -1, 1, 0);
             i (s + "uni", t + "Unison", 1, kUni, 1);  f (s + "det", t + "Unison Detune", 0, 1, 0.35f);  f (s + "spr", t + "Stereo", 0, 1, 0);
             f (s + "warp", t + "Bend/Jitter", 0, 1, 0);  c (s + "dest", t + "Destination", { "Main", "Filter", "Former", "Direkt" }, 0);
+            // Timbre-Seite. Die Grundstellungen entsprechen denen des Geraets, dort wurde gemessen.
+            f (s + "bril", t + "Brilliance", 0, 1, 0);  f (s + "ktrk", t + "Spectrum Keytrack", 0, 2, 1);  f (s + "phase", t + "Wavetable Phase", 0, 1, 0);
+            c (s + "trvm", t + "Travel Mode", { "Ping Pong", "Cycle", "One Shot", "Global Cycle", "Global P. P." }, 0);  c (s + "wrap", t + "Table End", { "Limit", "Wrap" }, 0);
+            c (s + "step", t + "Wave Steps", { "Smooth", "Stepped" }, 0);  c (s + "qual", t + "Wavetable Mode", { "Normal", "Legacy", "Harsh", "Dirty" }, 0);  c (s + "fx", t + "FX Type", { "Drive", "Off", "Gain", "Reduce", "Truncate" }, 0);
+            for (int k = 1; k <= 4; ++k) i (s + "st" + S (k), t + "Kernel Semitone " + S (k), -12, 12, 0);
+            c (s + "rst", t + "Waveform Phase", { "Running", "Reset" }, 0);
+            c (s + "colm", t + "Timbre Mode", { "Peak Mod", "Sin Mod", "Saw-Square", "Sin-Saw", "Modulo" }, 0);  c (s + "sprm", t + "Spread Mode", { "Stretch", "Stiffness" }, 0);
+            f (s + "skew", t + "Spectrum Skew", 0, 1, 0.25f);  f (s + "qcur", t + "Q Curve", 0, 1, 0.32f);  f (s + "hic", t + "HiCut", 0, 1, 0.1f);  f (s + "f0", t + "F0 Boost", 0, 1, 0.15f);
+            f (s + "atk", t + "Exciter Attack", 0, 1, 0);  f (s + "acc", t + "Repeat Acceleration", -1, 1, 0);
+            c (s + "smpm", t + "Sample Mode", { "Granular", "Normal", "Loop" }, 0);  c (s + "pitm", t + "Grain Pitch Mode", { "Cluster", "Spread", "Random" }, 0);  c (s + "gtrv", t + "Grain Travel Mode", { "Continuous", "One Shot", "Ping Pong", "Global" }, 0);
+            f (s + "gate", t + "Grain Gate", 0.02f, 1, 1);  f (s + "gatk", t + "Grain Attack", 0, 1, 0.25f);  f (s + "gdec", t + "Grain Decay", 0, 1, 0.25f);
         }
         Names ft; for (auto k : { "LP", "HP", "BP" }) for (auto q : { "", " sat", " dirty" }) for (auto s : { " 12", " 24" }) ft.push_back (std::string (k) + s + q);
         c ("link", "Filter Link", { "Single", "Boost", "Twin Peaks", "Escaping", "Opposition", "Endless", "Independent", "Linked" }, 0);
@@ -331,12 +346,14 @@ struct Osc
     struct Grain { double pos = 0; float inc = 0, age = 0, dur = 0, l = 0, r = 0; bool on = false; };
     std::array<Grain, kGrains> gr {}; float spawn = 1;
     std::array<float, kModes> y1 {}, y2 {}; float exc = 0, repT = 0; int rep = 0; Rng hit;
-    Svf nz[2]; float pk[2][3] {}, png = 0, var = 0; int lane = 0;
+    Svf nz[2]; float pk[2][3] {}, png = 0, var = 0; int lane = 0; std::array<float, kUni> held {}, clk {}; float rise = 0; double spos = 0; bool sfresh = true;
     float gL = 0, gR = 0, trav = 0;
 
-    void start (Rng& r)
+    void start (Rng& r, const float* p)
     {
-        for (size_t u = 0; u < kUni; ++u) { ph[u] = u ? r.uni() : 0; last[u] = jit[u] = 0; }
+        const bool wf = (int) p[oMode] == mWaveform, rst = p[oRst] > 0.5f; const float first = wf ? (rst ? 0 : r.uni()) : p[oPhase] > 0.999f ? r.uni() : p[oPhase];     // Phase ganz aufgedreht: frei laufend
+        for (size_t u = 0; u < kUni; ++u) { ph[u] = u && ! (wf && rst) ? r.uni() : first; last[u] = jit[u] = held[u] = 0; clk[u] = 1; }
+        rise = 0; sfresh = true;
         ker.start (r);
         for (auto& g : gr) g.on = false;
         spawn = 1; y1.fill (0); y2.fill (0); exc = 1; hit = Rng(); repT = 0; rep = 0; gL = gR = trav = 0; nz[0].reset(); nz[1].reset();
@@ -350,11 +367,18 @@ struct Osc
         const float d = 0.04f + 0.92f * warp; return rd (T.bas (mip, sh == 1 ? 0 : 1), std::min (0.9999999f, q < d ? q * 0.5f / d : 0.5f + (q - d) * 0.5f / (1 - d)));
     }
     // Wavetable-Welle an Stelle q. s verschiebt die Obertoene, ohne die Tonhoehe zu aendern (zwei ueberblendete Fenster je Periode)
-    static float wt (int table, int m, float pos, float bend, float s, float q)
+    // Brilliance verlaengert die Fenster: die Formanten werden schmaler. pos ueber 1 blendet zurueck zur ersten Welle (Wrap).
+    static float wt (int table, int m, float pos, float bend, float s, float q, float bril = 0)
     {
-        auto& T = Tables::get(); const float x = pos * (Tables::frames - 1); const int f = std::clamp ((int) x, 0, Tables::frames - 2); const float fr = x - (float) f, d = 0.5f - 0.44f * bend; const float *w0 = T.at (table, m, f), *w1 = T.at (table, m, f + 1);
+        auto& T = Tables::get(); const float x = pos * (Tables::frames - 1); const int f = std::clamp ((int) x, 0, pos > 1.0001f ? Tables::frames - 1 : Tables::frames - 2); const float fr = x - (float) f, d = 0.5f - 0.44f * bend; const float *w0 = T.at (table, m, f), *w1 = T.at (table, m, f + 1 == Tables::frames ? 0 : f + 1);
         auto r = [&] (float z) { z -= std::floor (z); z = z < d ? z * 0.5f / d : 0.5f + (z - d) * 0.5f / (1 - d); z = std::min (z, 0.9999999f); const float a = rd (w0, z); return a + fr * (rd (w1, z) - a); };
         if (std::abs (s - 1) < 0.003f) return r (q);
+        if (bril > 0.004f)
+        {
+            const float len = 1 + 3 * bril; float v = 0, sum = 0;
+            for (int j = -4; j < 4; ++j) { const float z = q + (float) j; if (std::abs (z) >= len) continue; const float c = std::cos (0.5f * kPi * z / len), w = c * c; v += w * r (z * s); sum += w; }
+            return v / sum * (1 + 0.6f * bril);
+        }
         const float c = std::cos (0.5f * kPi * q), w = c * c; return w * r (q * s) + (1 - w) * r ((q - 1) * s);
     }
 
@@ -366,9 +390,9 @@ struct Osc
         float bl[kBlock] = {}, br[kBlock] = {};
         switch ((int) p[oMode])
         {
-            case mWaveform: waveform (bl, br, m, hz, sr, p[oSpread], rng); break;
-            case mParticle: particles (bl, br, m, p[oWarp], hz, sr, rootHz, p[oSpread], smp, rng); break;
-            case mResonator: resonator (bl, br, m, hz, sr, p[oSpread], rng); break;
+            case mWaveform: waveform (bl, br, p, m, hz, sr, p[oSpread], rng); break;
+            case mParticle: particles (bl, br, p, m, p[oWarp], hz, sr, rootHz, p[oSpread], smp, rng); break;
+            case mResonator: resonator (bl, br, p, m, hz, sr, p[oSpread], rng); break;
             case mKernel: { float a[kBlock] = {}, b[kBlock] = {}; ker.render (a, b, kBlock, K, m, hz, sr, (int) p[oUnison], detuneCents (p[oDetune]), p[oSpread], note, vel, gate, false, rng); for (int i = 0; i < kBlock; ++i) { bl[i] += a[i] * kKernGain; br[i] += b[i] * kKernGain; } break; }
             default:
             {
@@ -377,7 +401,7 @@ struct Osc
                 {
                     const float x = uni > 1 ? 2.0f * (float) u / (float) (uni - 1) - 1 : 0, inc = std::min (0.45f, hz * std::exp2 (x * detuneCents (p[oDetune]) * 0.5f / 1200) / sr);
                     const float sp = (x * p[oSpread] + 1) * 0.25f * kPi, ul = std::cos (sp) * norm, ur = std::sin (sp) * norm; float o[kBlock];
-                    wavetable (o, (size_t) u, inc, (int) p[oTable], m, p[oWarp], sr, rng);
+                    wavetable (o, (size_t) u, inc, p, m, std::exp2 ((m[1] - 0.5f) * 5 + (p[oKtrk] - 1) * (note - 60) / 12), sr, rng);
                     for (int i = 0; i < kBlock; ++i) { bl[i] += o[i] * ul; br[i] += o[i] * ur; }
                 }
             }
@@ -387,17 +411,25 @@ struct Osc
     }
 
 private:
-    void wavetable (float* o, size_t u, float inc, int table, const float* m, float bend, float sr, Rng& rng)
+    void wavetable (float* o, size_t u, float inc, const float* p, const float* m, float s, float sr, Rng& rng)
     {
-        const float s = std::exp2 ((m[1] - 0.5f) * 5), g = 1 + m[2] * m[2] * 14, gi = 0.7f / std::pow (g, 0.55f), nzA = m[3] * m[3], a = 1 - std::exp (-kTwoPi * 2500 / sr);
-        const int mip = Tables::mipFor (inc * std::max (1.0f, s) * (1 + 2 * bend)); float& q = ph[u];
+        const int table = (int) p[oTable], qual = (int) p[oQual], fx = m[2] > 0.001f ? (int) p[oFx] : 1; const float bend = p[oWarp], bril = p[oBril]; s = std::clamp (s, 0.03f, 32.0f);
+        const float g = 1 + m[2] * m[2] * 14, gi = 0.7f / std::pow (g, 0.55f), nzA = m[3] * m[3], a = 1 - std::exp (-kTwoPi * 2500 / sr);
+        const float hold = fx == 3 ? std::exp2 (-7 * m[2]) : 1, lv = fx == 4 ? std::exp2 (8 - 7 * m[2]) : 0;            // Reduce: Abtastrate, Truncate: Wortbreite
+        const int mip = qual == 3 ? 0 : Tables::mipFor (inc * std::max (1.0f, s) * (1 + 2 * bend)); float& q = ph[u];
+        const float tick = qual == 2 ? std::min (1.0f, 9000 / sr) : hold;                                               // Harsh: fester, zu langsamer Takt, erzeugt unharmonische Anteile
         for (int i = 0; i < kBlock; ++i)
         {
             float z = q; if (nzA > 1e-5f) { jit[u] += a * (rng.next() - jit[u]); z += jit[u] * nzA * 0.6f; z -= std::floor (z); }
-            const float v = wt (table, mip, m[0], bend, s, z); o[i] = m[2] > 0.001f ? std::tanh (v * g) * gi : v * 0.7f; q += inc; if (q >= 1) q -= 1;
+            if (qual == 1) z = std::floor (z * 128) / 128;
+            float v;
+            if (tick < 0.999f) { clk[u] += std::min (tick, hold); if (clk[u] >= 1) { clk[u] -= std::floor (clk[u]); held[u] = wt (table, mip, m[0], bend, s, z, bril); } v = held[u]; } else v = wt (table, mip, m[0], bend, s, z, bril);
+            if (qual == 1) v = std::round (v * 100) / 100;                                                              // Legacy: 128 Stuetzstellen, rund 8 Bit
+            switch (fx) { case 0: v = std::tanh (v * g) * gi; break; case 2: v = std::clamp (v * (1 + 7 * m[2]), -1.0f, 1.0f) * 0.7f / (1 + 0.5f * m[2]); break; case 4: v = std::round (v * lv) / lv * 0.7f; break; default: v *= 0.7f; }
+            o[i] = v; q += inc; if (q >= 1) q -= 1;
         }
     }
-    void waveform (float* l, float* r, const float* m, float hz, float sr, float spread, Rng& rng)
+    void waveform (float* l, float* r, const float* p, const float* m, float hz, float sr, float spread, Rng& rng)
     {
         const int s0 = shapeOf (m[0]); const float count = 1 + 7 * m[1], ratio = syncRatio (m[4]), warp = m[2];
         if (s0 < 4)
@@ -407,7 +439,7 @@ private:
             for (int u = 0; u < kUni; ++u)
             {
                 const float w = std::clamp (count - (float) u, 0.0f, 1.0f); if (w <= 0) break;
-                const float pos = u == 0 ? 0 : ((u & 1) ? 1.0f : -1.0f) * (float) ((u + 1) / 2) / 4, inc = std::min (0.45f, hz * std::exp2 (pos * detuneCents (m[3]) / 1200) / sr);
+                const float pos = u == 0 ? 0 : ((u & 1) ? 1.0f : -1.0f) * (float) ((u + 1) / 2) / 4, inc = std::min (0.45f, hz * std::exp2 (pos * detuneCents (m[3]) / 1200 + p[oSt1 + (u & 3)] / 12) / sr);
                 const float sp = (pos * spread + 1) * 0.25f * kPi, ul = std::cos (sp) * norm * w, ur = std::sin (sp) * norm * w; float& q = ph[(size_t) u];
                 const int mip = Tables::mipFor (inc * ratio), mb = Tables::mipFor (inc * ratio * (1 + 3 * std::abs (2 * warp - 1)));
                 auto f = [&] (float z) { return shape (s0, z, warp, s0 == 1 || s0 == 2 ? mb : mip); };
@@ -437,10 +469,25 @@ private:
             for (int i = 0; i < kBlock; ++i) { const float n = rng.next() * png; png *= dec; const float y = ping ? nz[0].run (n, g, k, 2) * 7 : n * 1.6f; l[i] += y; r[i] += y; }
         }
     }
-    void particles (float* l, float* r, const float* m, float jitter, float hz, float sr, float root, float spread, const Sample& s, Rng& rng)
+    static float spreadLane (int lane, float count) { const int n = std::max (2, (int) (count + 0.5f)); return 2 * (float) (lane % n) / (float) (n - 1) - 1; }
+    // Normale Wiedergabe ohne Koerner, Position ist der Startpunkt. Loop blendet das Ende weich in den Anfang.
+    void sampler (float* l, float* r, float start, double inc, bool loop, const Sample& s)
+    {
+        const double N = (double) s.data.size() - 3, xf = std::min (0.02 * s.rate, N * 0.25); if (sfresh) { spos = start * N * 0.98; sfresh = false; } for (auto& g : gr) g.on = false;
+        auto at = [&] (double z) { const auto k = (size_t) z; const float t = (float) (z - (double) k), a = s.data[k ? k - 1 : 0], b = s.data[k], c = s.data[k + 1], d = s.data[k + 2]; return b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); };
+        for (int i = 0; i < kBlock; ++i)
+        {
+            if (spos >= N) { if (! loop) return; spos = xf + std::fmod (spos - N, N - xf); }
+            float v = at (spos); if (const double e = N - xf; spos > e) { const float w = (float) ((spos - e) / xf); v = loop ? v + w * (at (spos - e) - v) : v * (1 - w); }
+            l[i] += v * 0.6f; r[i] += v * 0.6f; spos += inc;
+        }
+    }
+    void particles (float* l, float* r, const float* p, const float* m, float jitter, float hz, float sr, float root, float spread, const Sample& s, Rng& rng)
     {
         const double N = (double) s.data.size(); if (N < 64) return;
+        const int sm = (int) p[oSmpM], pm = (int) p[oPitM]; if (sm) { sampler (l, r, m[0], hz / root * s.rate / sr, sm == 2, s); return; }
         const float dur = 0.012f * std::pow (250.0f / 12, m[2]) * sr, count = 1 + 7 * m[1], lev = 1.1f / std::sqrt (0.6f + 0.4f * count);
+        float ra = std::max (0.02f, 2 * p[oGAtk]), rd_ = std::max (0.02f, 2 * p[oGDec]); if (const float t = ra + rd_; t > 1) { ra /= t; rd_ /= t; }      // Grundstellung .25/.25: durchgehend gewoelbt
         for (int i = 0; i < kBlock; ++i)
         {
             spawn += count / dur;
@@ -449,7 +496,7 @@ private:
                 spawn = rng.uni() * 0.25f * jitter;
                 for (auto& g : gr) if (! g.on)
                 {
-                    g.on = true; g.age = 0; g.dur = dur; g.inc = (float) (hz / root * s.rate / sr * std::exp2 (((float) (lane & 7) - 3.5f) / 3.5f * m[3] * m[3]));
+                    g.on = true; g.age = 0; g.dur = std::max (8.0f, dur * p[oGate]); g.inc = (float) (hz / root * s.rate / sr * std::exp2 (pm == 2 ? 2 * rng.next() * m[3] * m[3] : pm == 1 ? spreadLane (lane, count) * 3 * m[3] * m[3] : ((float) (lane & 7) - 3.5f) / 3.5f * m[3] * m[3]));
                     g.pos = std::clamp ((double) m[0] + rng.next() * (0.002 + 0.25 * jitter * jitter), 0.0, 1.0) * std::max (0.0, N - 2 - dur * g.inc);
                     const float pn = (((lane & 1) ? 1.0f : -1.0f) * (0.4f + 0.6f * rng.uni()) * spread + 1) * 0.25f * kPi; g.l = std::cos (pn); g.r = std::sin (pn); ++lane; break;
                 }
@@ -457,31 +504,47 @@ private:
             for (auto& g : gr) if (g.on)
             {
                 const size_t k = (size_t) g.pos; if (g.age >= g.dur || k + 1 >= s.data.size()) { g.on = false; continue; }
-                const float fr = (float) (g.pos - (double) k), x = 2 * g.age / g.dur - 1, w = (1 - x * x) * (1 - x * x), v = (s.data[k] + fr * (s.data[k + 1] - s.data[k])) * w * lev;
+                const float fr = (float) (g.pos - (double) k), u = std::min (std::min (g.age / (ra * g.dur), (g.dur - g.age) / (rd_ * g.dur)), 1.0f), x = 1 - u, w = (1 - x * x) * (1 - x * x), v = (s.data[k] + fr * (s.data[k + 1] - s.data[k])) * w * lev;
                 l[i] += v * g.l; r[i] += v * g.r; g.pos += g.inc; g.age += 1;
             }
         }
     }
-    void resonator (float* l, float* r, const float* m, float hz, float sr, float spread, Rng& rng)
+    void resonator (float* l, float* r, const float* p, const float* m, float hz, float sr, float spread, Rng& rng)
     {
         const float tb = 0.0005f * std::pow (4000.0f, m[2]), ec = std::exp (-1 / (tb * sr)), amp = std::min (3.0f, std::sqrt (0.004f / tb)) * 1.2f; float in[kBlock];
-        repT += kBlock / sr; if (repT > 0.11f && rep < (int) (15.99f * m[1])) { repT -= 0.11f; ++rep; exc = std::pow (0.86f, (float) rep); hit = Rng(); }     // jeder Anschlag regt gleich an, wie beim Original
-        (void) rng; for (auto& x : in) { x = hit.next() * exc * amp; exc *= ec; }
-        const float dq = 0.68f - m[4], q = std::exp (dq * (11.2f + 10.7f * dq)), sp = 2 * m[3] - 1, base = stretchBase (sp);
+        const float gap = std::clamp (0.11f * std::exp2 (-0.5f * p[oAcc] * (float) rep), 0.012f, 2.0f), up = p[oAtk] > 0.001f ? 1 - std::exp (-1 / (0.6f * p[oAtk] * p[oAtk] * sr)) : 1;
+        repT += kBlock / sr; if (repT > gap && rep < (int) (15.99f * m[1])) { repT -= gap; ++rep; exc = std::pow (0.86f, (float) rep); hit = Rng(); rise = 0; }     // jeder Anschlag regt gleich an, wie beim Original
+        (void) rng; for (auto& x : in) { rise += up * (1 - rise); x = hit.next() * exc * amp * rise; if (rise > 0.6f || up == 1) exc *= ec; }
+        const float dq = 0.68f - m[4], q = std::exp (dq * (11.2f + 10.7f * dq)), sp = 2 * m[3] - 1, base = stretchBase (sp, (int) p[oSprM]), qk = 2 * (p[oQCur] - 0.32f), fb = std::pow (10.0f, p[oF0] - 0.15f), h0 = cutHz (p[oHiC]), h1 = cutHz (0.1f);
         for (int k0 = 0; k0 < kModes; ++k0)
         {
             const float k = (float) (k0 + 1), f = hz * (1 + (k - 1) * std::pow (base, k)); if (f > 0.45f * sr) break;
-            const float w = kTwoPi * f / sr, z = (float) k0, rr = std::exp (-0.11513f * q * (5 + z * (1.858f + z * (0.2976f + 0.02985f * z))) / sr), c1 = 2 * rr * std::cos (w), c2 = -rr * rr;
-            const float g = std::sin (w) * partial (k0 + 1, m[0]) * 0.26f, pn = ((k0 & 1 ? 1.0f : -1.0f) * (k0 ? spread : 0) + 1) * 0.25f * kPi, pl = std::cos (pn), pr = std::sin (pn);
+            const float w = kTwoPi * f / sr, z = (float) k0, rr = std::exp (-0.11513f * q * std::pow (k, qk) * (5 + z * (1.858f + z * (0.2976f + 0.02985f * z))) / sr), c1 = 2 * rr * std::cos (w), c2 = -rr * rr;
+            const float g = std::sin (w) * tone (k0 + 1, m[0], (int) p[oColM], p[oSkew]) * (k0 ? 1 : fb) * std::sqrt ((1 + f * f / (h1 * h1)) / (1 + f * f / (h0 * h0))) * 0.26f, pn = ((k0 & 1 ? 1.0f : -1.0f) * (k0 ? spread : 0) + 1) * 0.25f * kPi, pl = std::cos (pn), pr = std::sin (pn);
             float &a = y1[(size_t) k0], &b = y2[(size_t) k0];
             for (int i = 0; i < kBlock; ++i) { const float y = c1 * a + c2 * b + in[i] * g; b = a; a = y; l[i] += y * pl; r[i] += y * pr; }
         }
     }
 public:
     // Spread, gemessen ueber die obere Haelfte: Teilton n liegt bei 1 + (n - 1) * b^n mit b = 1 + s^3 / 2. Die untere Haelfte ist gespiegelt angenommen.
-    static float stretchBase (float s) { return 1 + 0.5f * s * s * s; }
+    static float stretchBase (float s, int mode = 0) { return 1 + (mode ? 0.06f : 0.5f) * s * s * s; }
+    static float cutHz (float x) { return 20000 * std::exp2 (-7 * x); }
     // Timbre im "Peak Mode", ueber den ganzen Weg gemessen: Spitzen alle 2 / Timbre Teiltoene, dazwischen bis 20 dB leiser
     static float partial (int n, float t) { const float u = (float) (n - 1) * t * 0.5f, d = std::abs (u - std::round (u)), dip = std::min (85 * d, 20.0f); return 0.56f * (n == 1 ? 1.0f : 0.33f * std::pow ((float) n, -0.13f)) * std::pow (10.0f, -dip / 20); }
+    // Alle Timbre-Modi. Gemessen ist nur Peak Mod mit Skew 0,25, die anderen folgen der Beschreibung im Handbuch.
+    static float tone (int n, float t, int mode, float skew)
+    {
+        const float k = (float) n, sk = skew - 0.25f; float a, e = 1;
+        switch (mode)
+        {
+            case 1: e = 0.6f + 1.4f * t; a = std::max (0.02f, std::abs (std::cos (0.5f * kPi * (k - 1) * t))); break;       // endet beim Dreieck
+            case 2: a = n & 1 ? 1.0f : 1 - t; break;
+            case 3: a = n == 1 ? 1.0f : std::clamp (t * 24 - (k - 2), 0.0f, 1.0f); break;
+            case 4: a = (n - 1) % (1 + (int) (t * 7.99f)) ? 0.0f : 1.0f; break;
+            default: return partial (n, t) * std::pow (k, sk < 0 ? -0.52f * sk : -2.4f * sk);
+        }
+        return 0.45f * a * std::pow (k, -(sk < 0 ? e * skew * 4 : e + 2.4f * sk));
+    }
 };
 
 //==============================================================================
@@ -677,7 +740,7 @@ public:
     int activeVoices() const { int c = 0; for (auto& x : v) c += x.active(); return c; }
 
 private:
-    std::array<Voice, kVoices> v; std::vector<int> stack; uint64_t clock = 0, newest = 0; bool pedal = false;
+    std::array<Voice, kVoices> v; std::vector<int> stack; uint64_t clock = 0, newest = 0; bool pedal = false; float gtrav[kOscs] {};
     float sr = 48000, ol[kBlock] {}, or_[kBlock] {}, lastPitch = 60; int pos = kBlock;
     std::vector<float> dl, dr, cl, cr, rv[8]; size_t ri[8] {}, wp = 0; float pk[2] {}, rl[8] {}, dt = 0.3f, cph = 0, master = 0;
 
@@ -686,7 +749,7 @@ private:
     {
         const bool idle = ! x.active(); x.vel = vel; x.pitch = p[pGlide] > 0.001f ? lastPitch : (float) x.note; x.fresh = idle; x.rnd = x.rng.next();
         if (idle) { x.f[0].reset(); x.f[1].reset(); x.df.reset(); x.amp = 0; }
-        for (auto& o : x.osc) o.start (x.rng);
+        for (int o = 0; o < kOscs; ++o) { x.osc[(size_t) o].start (x.rng, p + o * kOscP); }
         for (auto& l : x.l) { l.ph = l.age = 0; l.old = l.held; l.held = x.rng.next(); }
         for (int i = 0; i < kEnvs; ++i) { if (i) x.e[i] = Env(); x.e[i].on(); }
         
@@ -714,10 +777,20 @@ private:
             const int mode = (int) q[oMode];
             if (mode == mWavetable || mode == mParticle)                                     // Travel: Position wandert
             {
-                const float sp = travelSpeed (mac[4]); if (sp == 0.0f) os.trav = 0; else os.trav += sp * dT * (mode == mParticle ? (float) (sample->rate / (double) std::max ((size_t) 1, sample->data.size())) : 1.0f);
-                float z = mac[0] + os.trav; if (mode == mParticle) z -= sp == 0.0f ? 0 : std::floor (z); else { z = std::fmod (std::abs (z), 2.0f); if (z > 1) z = 2 - z; } mac[0] = z;      // Wavetable: Ping Pong, Particle: Continuous
+                const bool par = mode == mParticle; const int tm = (int) q[par ? oGTrv : oTrvM]; const float rate = par ? (float) (sample->rate / (double) std::max ((size_t) 1, sample->data.size())) : 1.0f;
+                const float sp = travelSpeed (mac[4]); if (sp == 0.0f) os.trav = 0; else os.trav += sp * dT * rate; float z = mac[0];
+                if (sp != 0.0f)
+                {
+                    z += tm == 3 || (tm == 4 && ! par) ? gtrav[o] * rate : os.trav; auto ping = [] (float y) { y = std::fmod (std::abs (y), 2.0f); return y > 1 ? 2 - y : y; };
+                    if (par) z = tm == 1 ? cl01 (z) : tm == 2 ? ping (z) : z - std::floor (z);
+                    else if (tm == 2) z = cl01 (z);
+                    else if (tm == 1 || tm == 3) { const float e = q[oWrap] > 0.5f ? 1 + 1.0f / (Tables::frames - 1) : 1.0f; z = std::fmod (z, e); if (z < 0) z += e; }      // Wrap: noch ein Schritt zurueck zur ersten Welle
+                    else z = ping (z);
+                }
+                if (! par && q[oStep] > 0.5f) z = std::round (z * (Tables::frames - 1)) / (Tables::frames - 1);
+                mac[0] = z;
             }
-            if (show) for (int j = 0; j < kMacros; ++j) live.macro[o][j].store (mac[j], std::memory_order_relaxed);
+            if (show) for (int j = 0; j < kMacros; ++j) live.macro[o][j].store (std::min (1.0f, mac[j]), std::memory_order_relaxed);
             const float lev = cl01 (q[oLevel] + m[xLevel]);
             const int dest = (int) q[oDest], b = dest == 0 ? (route == 2 ? 3 : route) : dest - 1;
             os.render (tone[o][0], tone[o][1], q, mac, lev * lev, q[oPan] + m[xPan], hz (base + q[oSemi] + q[oFine] * 0.01f + semis (m[xPitch]) + os.var * p[pPitchVar] * 0.3f), sr, root, *sample, x.rng, kp[o].data(), x.pitch, x.vel, ! x.e[0].gone);
@@ -769,6 +842,7 @@ private:
         float L[kBlock] = {}, R[kBlock] = {};
         newest = 0; for (auto& x : v) if (x.active()) newest = std::max (newest, x.age);
         live.on = newest != 0;
+        for (int o = 0; o < kOscs; ++o) gtrav[o] = std::fmod (gtrav[o] + travelSpeed (p[osc (o, oM4)]) * kBlock / sr, 6600.0f);       // laeuft fuer alle Noten gemeinsam
         for (size_t i = 0; i < v.size(); ++i) { if (v[i].active()) voice (v[i], L, R); live.voice[i].store (v[i].active() ? v[i].e[0].v : 0, std::memory_order_relaxed); }
         const float vol = std::pow (10.0f, (p[pMaster] + p[pPatch]) / 20), ch = p[pChorus], dm = p[pDlyMix], fb = p[pDlyFb], rm = p[pRevMix], rg = 0.7f + 0.285f * p[pRevSize];
         for (int i = 0; i < kBlock; ++i)

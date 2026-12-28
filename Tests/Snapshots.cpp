@@ -15,6 +15,7 @@ int main (int argc, char** argv)
         std::unique_ptr<AudioProcessorEditor> e (p.createEditor());
         if (auto* k = dynamic_cast<Button*> (find (*e, s.page))) { k->onClick(); if (*s.tab) k->onClick(); } else return 1;
         e->setSize (1280, 848);
+        if (String (s.page) == "osc1") if (auto* k = dynamic_cast<Button*> (find (*e, "sub1"))) { k->onClick(); while (juce::detail::dispatchNextMessageOnSystemQueue (true)) {} e->setSize (1280, 848); auto img = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f); auto o = out.getChildFile ("timbre_" + String (s.preset) + ".png"); o.deleteFile(); FileOutputStream os (o); PNGImageFormat().writeImageToStream (img, os); if (auto* z = dynamic_cast<Button*> (find (*e, "sub0"))) { z->onClick(); while (juce::detail::dispatchNextMessageOnSystemQueue (true)) {} } }
         auto img = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f);
         auto f = out.getChildFile (String (s.page) + "_" + String (s.preset) + ".png"); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (img, os);
         // Zustand speichern und wieder laden muss identische Werte ergeben
@@ -29,6 +30,12 @@ int main (int argc, char** argv)
         {
             for (int q = 0; q < 300; ++q) { p.loadPreset (q); if (p.state.state["preset"].toString() == (t ? "Ring Stepper" : "Wave Three")) break; }
             if (t == 0) press ("filter"); else press ("filter"); auto img = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f); auto o = out.getChildFile ("modell_" + String (t) + ".png"); o.deleteFile(); FileOutputStream os (o); PNGImageFormat().writeImageToStream (img, os);
+        }
+        for (int q = 0; q < 300; ++q) { p.loadPreset (q); if (p.state.state["preset"].toString() == "Kernel Carillon") break; }
+        for (auto* n : { "Formant Prism", "Endless Table", "Random Pollen", "Square Chime", "Four Lane Chord" })
+        {
+            for (int q = 0; q < 300; ++q) { p.loadPreset (q); if (p.state.state["preset"].toString() == n) break; } AudioBuffer<float> b (2, 512); for (int k = 0; k < 120; ++k) { MidiBuffer m; if (k == 0) for (int z : { 48, 55, 64 }) m.addEvent (MidiMessage::noteOn (1, z, 0.8f), 0); b.clear(); p.processBlock (b, m); }
+            press ("osc1"); for (int t : { 0, 1 }) { press ("sub" + String (t)); auto img = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f); auto o = out.getChildFile (String (n).replaceCharacter (' ', '_') + "_" + String (t) + ".png"); o.deleteFile(); FileOutputStream os (o); PNGImageFormat().writeImageToStream (img, os); }
         }
         for (int q = 0; q < 300; ++q) { p.loadPreset (q); if (p.state.state["preset"].toString() == "Kernel Carillon") break; }
         press ("osc1");
@@ -48,6 +55,8 @@ int main (int argc, char** argv)
         for (int t : { 0, 1 }) { dynamic_cast<Button*> (find (*e, "cat" + String (t)))->onClick(); auto img = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f); auto o = out.getChildFile ("klaenge_" + String (t) + ".png"); o.deleteFile(); FileOutputStream os (o); PNGImageFormat().writeImageToStream (img, os); }
         {   // Klang aus 0.7: ohne KERNEL-Eintrag, alte Reglerwerte
             auto x = parseXML (f); x->deleteAllChildElementsWithTagName ("KERNEL"); for (auto* c : x->getChildIterator()) { const auto id = c->getStringAttribute ("id"); if (id == "osc1_mode") c->setAttribute ("v", 4); if (id == "osc1_m0") c->setAttribute ("v", 0.5); if (id == "osc1_m1") c->setAttribute ("v", 0.4); }
+            XmlElement alt (*x); for (int i = alt.getNumChildElements(); --i >= 0;) if (alt.getChildElement (i)->getStringAttribute ("id") == "osc3_rst") alt.removeChildElement (alt.getChildElement (i), true); else if (alt.getChildElement (i)->getStringAttribute ("id") == "osc3_m1") alt.getChildElement (i)->setAttribute ("v", 0.0);
+            alt.writeTo (f); { OsmiaProcessor b; if (! b.loadUser (f) || b.state.getRawParameterValue ("osc3_rst")->load() < 0.5f) { puts ("PHASE"); return 9; } }
             x->writeTo (f); OsmiaProcessor a; if (! a.loadUser (f) || (int) a.kget (0, osmia::kTpl) != 2 || std::abs (a.kget (0, osmia::kern (1, osmia::kRat)) - 3) > 0.01f || std::abs (a.state.getRawParameterValue ("osc1_m0")->load() - 0.179f) > 0.002f) { puts ("ALT"); return 8; }
         }
         f.deleteFile(); q.loadPreset (1); if (q.getSample() != osmia::builtInSample()) { puts ("SAMPLE"); return 6; }

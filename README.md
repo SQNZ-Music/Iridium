@@ -1,4 +1,4 @@
-# Osmia 0.9
+# Osmia 0.10
 
 Software-Synthesizer als VST3, AU und eigenständige App. Aufbau und Verhalten orientieren sich am Waldorf Iridium. Die Kennlinien stammen aus eigenen Messungen am Gerät, Code, Wavetables, Presets und Gestaltung sind selbst gemacht.
 
@@ -26,11 +26,13 @@ cd ~/Iridium && git pull && git submodule update --init && make plugin-mac && ba
 - Dual Filter mit 18 Typen, 5 Modellen (Svf, Largo, Nave, PPG, Quantum) und 8 Link-Modi, Digital Former, Ringmodulation
 - 6 Hüllkurven, 6 LFOs, Matrix mit 40 Slots
 - Chorus, Delay, Hall
-- 16 Stimmen, 164 Klänge in 11 Gruppen, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples für Particle
+- 16 Stimmen, 176 Klänge in 11 Gruppen, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples für Particle
 
 Kernel-Oszillator mit sechs frei verschaltbaren Kernels, eigenen Hüllkurven, 5 Modulationsarten, 12 Vorlagen und fünf Makros.
 
-Noch offen: weitere Oszillator-Parameter (Wavetable: Brilliance, Keytrack, Phase, Modi; Waveform: Semitone 1 bis 4, Phase; Resonator: Timbre-Modi; Particle: normale Sample-Wiedergabe), Komplex-Modulator, weitere Effekte, Arpeggiator, Sequencer, Layer.
+Timbre-Seite je Oszillator: Brilliance, Keytrack, Phase, FX-Typ, Travel- und Wiedergabe-Modi bei Wavetable, Timbre- und Spread-Modi, Skew, Q Curve, HiCut, F0 Boost, Attack und Acceleration beim Resonator, Sample-, Pitch- und Travel-Modi, Gate, Attack und Decay bei Particle. Waveform hat Semitone 1 bis 4 und Phase direkt auf der Klangseite.
+
+Noch offen: eigene Wavetables laden, Travel im Songtempo, gemappte Tonhöhen, Multisamples und Live-Eingang bei Particle, Samples als Anreger beim Resonator, Komplex-Modulator, weitere Effekte, Arpeggiator, Sequencer, Layer.
 
 ## Ordner
 
@@ -42,5 +44,7 @@ Noch offen: weitere Oszillator-Parameter (Wavetable: Brilliance, Keytrack, Phase
 ## Hinweise
 
 Dieses Projekt steht in keiner Verbindung zur Waldorf Music GmbH. „Waldorf“ und „Iridium“ sind Marken ihrer Inhaber und dienen hier nur der Beschreibung.
+
+Die Schrift „Osmia Sans“ in `Fonts/` ist die umbenannte Saira Semi Condensed (SIL Open Font License, siehe `Fonts/OFL.txt`).
 
 JUCE 8 ist als Submodul eingebunden und steht unter AGPLv3 oder der JUCE-Lizenz. Vor einer Weitergabe fertiger Plugins bitte deren Bedingungen prüfen.

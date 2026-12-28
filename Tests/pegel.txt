@@ -3,13 +3,13 @@ Deep Tenant 9.5
 Clay Foundation 10.0
 Rubber Hive 13.0
 Acid Nectar 10.5
-Reese Swarm 11.0
+Reese Swarm 13.0
 Split Timber 11.5
 Solid Kernel 9.5
 Picked Low 19.0
 Hollow Reed Bass 10.5
 Fold Under 10.5
-Slow Wobble 7.5
+Slow Wobble 6.0
 Dirt Digger 2.0
 Vowel Bass 15.0
 Sync Digger 14.5
@@ -19,7 +19,7 @@ Digital Clay 17.5
 Organ Pedal 8.5
 Growl Cell 7.5
 Sync Lead 10.0
-Solo Mason 7.5
+Solo Mason 8.0
 Whistle Bee 5.5
 Square Dancer 8.0
 Detune Colony 5.5
@@ -33,27 +33,27 @@ Vocal Drone Lead 10.5
 Bit Pilot 6.0
 Ring Fighter 16.0
 Warm Theremin 5.5
-Poly Spark 10.0
+Poly Spark 11.0
 Glass Horizon 2.0
 Twin Peaks Pad 1.5
-Wide Saws 2.0
-Morning Meadow 4.0
-Slow Pollen 3.5
-Velvet Wall 1.5
+Wide Saws 3.0
+Morning Meadow 4.5
+Slow Pollen 3.0
+Velvet Wall 2.5
 Vowel Choir Pad 5.0
-Opposition Drift 2.0
+Opposition Drift -0.5
 Endless Garden 8.0
 Winter Cells 1.5
-Brass Dusk 1.0
-Dark Mason 4.0
-Shimmer Comb 1.0
-Notch Weaver 5.0
-Breath of Clay 3.5
+Brass Dusk 2.5
+Dark Mason 3.5
+Shimmer Comb 3.0
+Notch Weaver 5.5
+Breath of Clay 4.0
 Fifth Element Pad 4.0
 Particle Veil 4.0
-Analog Honey 3.5
-Frozen Pond 4.5
-High Shelf 3.5
+Analog Honey 3.0
+Frozen Pond 5.0
+High Shelf 3.0
 Kernel Keys 2.0
 Tine Memory 2.5
 Reed Cabinet 6.0
@@ -67,29 +67,29 @@ Chorus Electric 2.0
 Vintage Poly 4.5
 Wave Stage 10.0
 Toy Keys 8.5
-House Stabs 8.5
+House Stabs 11.5
 Organ House 0.5
-Lo Fi Attic 1.5
+Lo Fi Attic 2.0
 Dew Drop 14.0
 Tight Saws 16.5
 Kalimba Clay 5.0
 Harp of Reeds 12.0
 Nylon Cell 16.0
 Shard Pick 15.0
-Trance Seed 12.0
+Trance Seed 14.5
 Muted Hive 11.0
-Pizzicato Field 17.0
+Pizzicato Field 18.0
 Marsh Koto 14.0
 Digital Rain 11.5
 Fold Pluck 11.5
 Bandpass Drip 22.5
 Comb Kite 16.0
-Comb Strings 3.0
-String Machine 5.0
-Chamber Bows 5.5
+Comb Strings 4.5
+String Machine 5.5
+Chamber Bows 6.5
 Solo Bow 14.0
-Low Section 5.5
-Tremolo Field 5.0
+Low Section 7.0
+Tremolo Field 6.0
 Hive Choir 6.0
 Glass Voices 5.5
 Struck Metal 6.0
@@ -103,39 +103,39 @@ Ice Glocken 6.5
 Repeating Gong 1.5
 Tubular Hive -0.5
 Particle Cloud 3.5
-Night Meadow 3.0
-Wind Tunnel 14.5
+Night Meadow 2.5
+Wind Tunnel 14.0
 Tectonic -1.0
 Deep Sea Cells 6.5
 Radio Pollen 12.0
 Cathedral Dust 3.0
 Swarm Arrival 16.5
 Aurora Lines 4.5
-Space Between -0.5
+Space Between -1.0
 Shard Sequence 14.0
-Sixteenth Gate 1.0
-Random Hive 1.0
-Pulsing Comb -0.5
+Sixteenth Gate 1.5
+Random Hive 0.5
+Pulsing Comb -1.5
 Wavetable Machine 2.0
-Step Vowels 6.0
-Loop Envelopes 0.5
+Step Vowels 6.5
+Loop Envelopes 1.5
 Gravel Engine -7.0
-Brass Column 6.0
-Soft Horns 4.5
-Stadium Stack 3.5
-Octave Jump 1.5
-Synth Brass Dirt -7.5
-Hoover Nest 0.0
-Pulse Width Choir 0.5
+Brass Column 6.5
+Soft Horns 6.5
+Stadium Stack 4.0
+Octave Jump 3.5
+Synth Brass Dirt -6.5
+Hoover Nest 1.0
+Pulse Width Choir 3.0
 Metal Chords 9.5
 Mason Kick 18.5
-Clay Snare 19.0
+Clay Snare 18.5
 Closed Wing 20.0
 Open Wing 14.5
 Resonant Tom 18.0
 Zap 23.0
-Riser 16.0
-Falling Comb 16.0
+Riser 19.0
+Falling Comb 16.5
 Six Tines 0.5
 Broken Rhodium 5.0
 Drawbar Kernels -2.0
@@ -152,12 +152,24 @@ Fractal Weather -7.5
 Kernel Clap 24.0
 True Chaos Stab 5.0
 Nave Cellar 15.5
-Largo Weight 14.5
+Largo Weight 12.0
 Cuffed Root 13.0
 Wave Three 11.0
 Crunch Pilot 14.5
 Quantum Veil 4.0
 PPG Sunrise 1.0
 Nave Drops 10.0
-Ring Stepper 7.5
-Pickup Weather -1.0
+Ring Stepper 9.0
+Pickup Weather -1.5
+Formant Prism 18.5
+Talking Bee 14.5
+Eight Bit Parlour 8.0
+Harsh Hive 13.5
+Endless Table 3.0
+Stepped Glacier 7.5
+Four Lane Chord 11.5
+Square Chime 12.5
+Bowed Comb 6.5
+Bouncing Bead 21.0
+Random Pollen 3.5
+Tape Loop 9.0
