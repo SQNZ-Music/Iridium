@@ -1,0 +1,40 @@
+# Messergebnisse Iridium Desktop
+
+Aufgenommen mit 48 kHz und 24 Bit, ausgewertet über die einzelnen Obertöne.
+
+| Bereich | Formel | Sicherheit |
+|---|---|---|
+| Interne Samplerate | 44,1 kHz | gemessen |
+| Cutoff | 8,1758 Hz × 2^(11,25·x), Obergrenze etwa 17,95 kHz | gemessen |
+| Filter 12 dB, ohne Resonanz | eine Stufe, Dämpfung k = 2 | gemessen |
+| Filter 24 dB | zwei Stufen, die zweite fest mit k = 1,99 | gemessen |
+| Resonanz fest auf 75 % | k = 0,0124 (Güte 80) | gemessen |
+| Resonanz, Verlauf dazwischen | offen: per Modulation gefahrene Werte passen nicht zum festen Wert | offen |
+| sat | y = 1,591x / √(1 + (0,957x)²), x = 1 ist ein Sägezahn mit vollem Pegel | gemessen |
+| dirty | y = 21,08x, begrenzt auf ±1,953 | gemessen |
+| Link, alle Zwei-Filter-Modi | beide Filter parallel, ungewichtet summiert, Filter 2 behält Type 2 | gemessen |
+| Twin Peaks | x2 = x1 − 0,14 | gemessen |
+| Escaping | x2 = 1,25 · x1 | gemessen |
+| Opposition | x2 = 1 − x1 | gemessen |
+| Endless | x2 = 1,5 − x1 über 0,5, sonst 0,5 + x1 | gemessen |
+| Boost, Linked | Annahme: x2 = x1 bzw. x2 + x1 − 1 | geschätzt |
+| Hüllkurve | nähert sich mit 2^(−10·t/T) dem Ziel | gemessen |
+| Lautstärke | Quadrat der Hüllkurve, auch bei Velocity | gemessen |
+| Sägezahn-Warp | saw(φ) + a · saw(φ + ½), a = 0,98 · (1 − 2w) | gemessen |
+| Sync | Verhältnis 1 + 7x | gemessen |
+| Resonator, Ausklingen | 5 + 1,86z + 0,298z² + 0,030z³ dB/s bei Q = 0,68, z = Teilton − 1 | gemessen |
+| Resonator, Q | Faktor e^(d·(11,2 + 10,7d)), d = 0,68 − Q | gemessen von 0,42 bis 0,68 |
+| Resonator, Timbre (Peak Mode) | Spitzen alle 2/Timbre Teiltöne, dazwischen bis 20 dB leiser | gemessen, einige dB Streuung |
+
+![Filter und Hüllkurve](../Bilder/vergleich-filter.png)
+![Wellenformen](../Bilder/vergleich-wellenformen.png)
+
+Beide Bilder zeigen den Iridium breit und hell, Osmia dünn.
+
+## Ablauf
+
+Jede MIDI-Datei läuft mit 120 BPM und hat zehn Abschnitte zu je 20 Takten. Programmwechsel rufen die Favoriten in Set 6 auf: Messung 1 die Plätze 1 bis 10, Messung 2 die Plätze 11 bis 20. Das jeweils erste Preset vorher von Hand laden.
+
+Für Messung 1 die Link-Modi (Abschnitte 4 bis 7) aus „Mess 3-7 Resonanz Link“ ableiten und einzeln speichern. Bass Boost und Compression am Gerät sowie Low Cut am Interface ausschalten.
+
+Die Preset-Dateien folgen der Formatbeschreibung des Projekts [ConvertWithMoss](https://github.com/git-moss/ConvertWithMoss).

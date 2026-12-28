@@ -1,0 +1,7 @@
+build/
+.venv/
+.DS_Store
+*.wav
+*.f32
+*.npy
+__pycache__/
