@@ -33,8 +33,18 @@ Beide Bilder zeigen den Iridium breit und hell, Osmia dünn.
 
 ## Ablauf
 
-Jede MIDI-Datei läuft mit 120 BPM und hat zehn Abschnitte zu je 20 Takten. Programmwechsel rufen die Favoriten in Set 6 auf: Messung 1 die Plätze 1 bis 10, Messung 2 die Plätze 11 bis 20. Das jeweils erste Preset vorher von Hand laden.
+Jede MIDI-Datei läuft mit 120 BPM und hat zehn Abschnitte zu je 20 Takten. Programmwechsel rufen die Favoriten in Set 6 auf: Messung 1 die Plätze 1 bis 10, Messung 2 und 3 die Plätze 11 bis 20. Das jeweils erste Preset vorher von Hand laden.
 
 Für Messung 1 die Link-Modi (Abschnitte 4 bis 7) aus „Mess 3-7 Resonanz Link“ ableiten und einzeln speichern. Bass Boost und Compression am Gerät sowie Low Cut am Interface ausschalten.
 
 Die Preset-Dateien folgen der Formatbeschreibung des Projekts [ConvertWithMoss](https://github.com/git-moss/ConvertWithMoss).
+
+### Messung 3
+
+| Abschnitt | Frage |
+|---|---|
+| 1 Pegel Stimmen | Wie wächst der Pegel von 1 bis 12 Stimmen, bremst das Gerät? Danach Velocity 1 bis 127 |
+| 2 bis 5 Resonanz 25, 50, 90, 100 % | Fester Resonanzwert, Cutoff in Halbtonschritten von 1,6 kHz bis 600 Hz |
+| 6 und 7 Hochpass, Bandpass 24 dB | Kurvenform und Pegel bei Resonanz 50 % |
+| 8 und 9 sat, dirty mit Resonanz | Sitzt die Verzerrung vor oder im Filter? |
+| 10 Reso Spread | Nachholung aus Messung 2 |

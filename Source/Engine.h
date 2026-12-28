@@ -744,7 +744,7 @@ private:
             l = l * (1 - 0.4f * rm) + rm * (o[0] + o[2] - o[4] + o[6]); r = r * (1 - 0.4f * rm) + rm * (o[1] - o[3] + o[5] + o[7]);
             master += (vol - master) * 0.002f;
             auto lim = [] (float z) { const float q = std::abs (z); return q < 0.8f ? z : std::copysign (0.8f + 0.2f * std::tanh ((q - 0.8f) * 5), z); };
-            ol[i] = lim (l * master * 1.6f); or_[i] = lim (r * master * 1.6f);
+            ol[i] = lim (l * master * 0.8f); or_[i] = lim (r * master * 0.8f);
             const auto h = live.head.load (std::memory_order_relaxed); live.scope[h & 4095].store (0.5f * (ol[i] + or_[i]), std::memory_order_relaxed); live.head.store (h + 1, std::memory_order_release);
             pk[0] = std::max (pk[0] * 0.99985f, std::abs (ol[i])); pk[1] = std::max (pk[1] * 0.99985f, std::abs (or_[i]));
         }
