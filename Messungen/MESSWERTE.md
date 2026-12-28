@@ -38,7 +38,7 @@ Beide Bilder zeigen den Iridium breit und hell, Osmia dünn.
 
 ## Ablauf
 
-Jede MIDI-Datei läuft mit 120 BPM und hat zehn Abschnitte zu je 20 Takten. Programmwechsel rufen die Favoriten in Set 6 auf: Messung 1 die Plätze 1 bis 10, Messung 2 bis 4 die Plätze 11 bis 20. Das jeweils erste Preset vorher von Hand laden.
+Jede MIDI-Datei läuft mit 120 BPM und hat zehn Abschnitte zu je 20 Takten. Programmwechsel rufen die Favoriten in Set 6 auf: Messung 1 die Plätze 1 bis 10, Messung 2 bis 5 die Plätze 11 bis 20. Das jeweils erste Preset vorher von Hand laden.
 
 Für Messung 1 die Link-Modi (Abschnitte 4 bis 7) aus „Mess 3-7 Resonanz Link“ ableiten und einzeln speichern. Bass Boost und Compression am Gerät sowie Low Cut am Interface ausschalten.
 
@@ -83,3 +83,13 @@ Alle Kernels sind Sinus, K1 moduliert K2 oder wird direkt ausgegeben. Das Modula
 | Decay | 9,55 s · x², linear; ganz aufgedreht hält der Pegel |
 
 Osmia 0.8 trifft FM, Ring und AM auf 0,1 dB. Starkes Feedback und True FM werden rauschartig, dort ist nur der Charakter vergleichbar. Nicht gemessen: Kernel-Wellen außer Sinus, WT Pos, Low und High Bias, Release, Position der Velocity. Nachrechnen: `Skripte/mess4.cpp` und `Skripte/cmp4.py`.
+
+### Messung 5: Filtermodelle und Digital Former
+
+Je Abschnitt 36 kurze Töne: sechs Stellungen des Modulationsrads mal sechs Velocity-Werte.
+
+| Abschnitt | Rad | Velocity |
+|---|---|---|
+| 1 bis 4: Largo, Nave, PPG, Quantum (LP 24 dB) | Cutoff offen bis 55 Hz | Resonanz 0 bis 100 % |
+| 5 bis 9: Former-Typen 1 bis 5 (Drive, Gain, Comb +, Comb −, Bit Crusher, Reihenfolge noch unbekannt) | Amount | Color |
+| 10: Ring Mod | Amount | Color |
