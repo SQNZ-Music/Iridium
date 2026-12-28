@@ -6,18 +6,18 @@ Software-Synthesizer als VST3, AU und eigenständige App. Aufbau und Verhalten o
 
 ## Auf dem Mac bauen
 
-Voraussetzung: macOS 11 oder neuer. Terminal öffnen, diese Zeile einfügen, Enter:
+Voraussetzung: macOS 11 oder neuer und Apples Kommandozeilen-Werkzeuge (`xcode-select --install`). Terminal öffnen und einfügen:
 
 ```
-git clone https://github.com/SQNZ-Music/Iridium.git ~/Iridium && bash ~/Iridium/build_mac.sh
+cd ~ && git clone --recursive https://github.com/SQNZ-Music/Iridium.git && cd Iridium && make plugin-mac && bash installer/macos.sh "$(cat VERSION)" bin ~/Desktop/Osmia-macOS.pkg
 ```
 
-Fehlen Apples Kommandozeilen-Werkzeuge, erscheint ein Installationsfenster. Danach die Zeile noch einmal ausführen. Das Skript lädt JUCE und bei Bedarf CMake, baut alles und installiert VST3 und AU für den aktuellen Benutzer. Anschließend die DAW neu starten.
+Danach liegt `Osmia-macOS.pkg` auf dem Schreibtisch. Er installiert VST3, Audio Unit und die App, für Intel und Apple Silicon.
 
-Auf eine neue Version aktualisieren:
+Neue Version holen:
 
 ```
-cd ~/Iridium && git pull && bash build_mac.sh
+cd ~/Iridium && git pull && git submodule update --init && make plugin-mac && bash installer/macos.sh "$(cat VERSION)" bin ~/Desktop/Osmia-macOS.pkg
 ```
 
 ## Was drin ist
@@ -33,6 +33,7 @@ Noch offen: Filtermodelle, voller Kernel-Aufbau mit 6 Kernels, Komplex-Modulator
 ## Ordner
 
 - `Source/`: Klangerzeugung (`Engine.h`, ohne JUCE), Plugin, Oberfläche, Presets
+- `installer/`: Mac-Installer
 - `Tests/`: Testprogramm, nur mit `-DOSMIA_TESTS=ON`
 - `Messungen/`: MIDI-Dateien, Mess-Presets für den Iridium, Skripte und die [Messergebnisse](Messungen/MESSWERTE.md)
 
@@ -40,4 +41,4 @@ Noch offen: Filtermodelle, voller Kernel-Aufbau mit 6 Kernels, Komplex-Modulator
 
 Dieses Projekt steht in keiner Verbindung zur Waldorf Music GmbH. „Waldorf“ und „Iridium“ sind Marken ihrer Inhaber und dienen hier nur der Beschreibung.
 
-JUCE 8 wird beim Bauen geladen und steht unter AGPLv3 oder der JUCE-Lizenz. Vor einer Weitergabe fertiger Plugins bitte deren Bedingungen prüfen.
+JUCE 8 ist als Submodul eingebunden und steht unter AGPLv3 oder der JUCE-Lizenz. Vor einer Weitergabe fertiger Plugins bitte deren Bedingungen prüfen.

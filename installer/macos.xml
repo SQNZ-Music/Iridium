@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>Osmia @VERSION@</title>
+  <welcome file="willkommen.html" mime-type="text/html"/>
+  <conclusion file="fertig.html" mime-type="text/html"/>
+  <options customize="allow" require-scripts="false" hostArchitectures="x86_64,arm64"/>
+  <domains enable_localSystem="true" enable_currentUserHome="false" enable_anywhere="false"/>
+  <choices-outline><line choice="vst3"/><line choice="component"/><line choice="app"/></choices-outline>
+  <choice id="vst3" title="VST3-Plugin" description="Für fast alle DAWs, zum Beispiel Cubase, Reaper, Ableton Live und Studio One."><pkg-ref id="audio.osmia.vst3"/></choice>
+  <choice id="component" title="Audio Unit" description="Für Logic Pro und GarageBand."><pkg-ref id="audio.osmia.component"/></choice>
+  <choice id="app" title="Eigenständige App" description="Zum Spielen ohne DAW, landet im Ordner Programme."><pkg-ref id="audio.osmia.app"/></choice>
+  <pkg-ref id="audio.osmia.vst3" version="@VERSION@">Osmia-vst3.pkg</pkg-ref>
+  <pkg-ref id="audio.osmia.component" version="@VERSION@">Osmia-component.pkg</pkg-ref>
+  <pkg-ref id="audio.osmia.app" version="@VERSION@">Osmia-app.pkg</pkg-ref>
+</installer-gui-script>

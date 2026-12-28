@@ -1,5 +1,7 @@
 build/
+bin/
 .venv/
+*.pkg
 .DS_Store
 *.wav
 *.f32
