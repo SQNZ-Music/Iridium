@@ -125,7 +125,8 @@ struct PKnob : Component
     { const bool on = s.isMouseOverOrDragging() && id >= 0; g.setColour (on ? col : cream); g.setFont (font (13, on)); g.drawText (on ? (text ? text() : pr.state.getParameter (def (id).id)->getCurrentValueAsText()) : name, 0, getHeight() - 17, getWidth(), 16, Justification::centred, false); }
 };
 
-enum Page { pgOsc1, pgOsc2, pgOsc3, pgFilter, pgEnv, pgLfo, pgMatrix, pgFx };
+enum Page { pgOsc1, pgOsc2, pgOsc3, pgFilter, pgEnv, pgLfo, pgMatrix, pgFx, pgSounds };
+String u8 (const char* t) { return String::fromUTF8 (t); }
 
 //==============================================================================
 // Die Grafik in der Mitte
@@ -353,36 +354,126 @@ struct Row : Component      // eine Zeile der Modulationsmatrix
     void resized() override { const int h = getHeight(); src.setBounds (44, 0, 230, h); dst.setBounds (310, 0, 260, h); amt.setBounds (586, 0, getWidth() - 586, h + 18); }
     void paint (Graphics& g) override { g.setColour (dim); g.setFont (font (16)); g.drawText (String (n), 0, 0, 34, getHeight(), Justification::centred); const float y = (float) getHeight() / 2; g.drawArrow ({ 280, y, 304, y }, 1.5f, 8, 7); }
 };
+
+//==============================================================================
+// Klangverwaltung: links Kategorien, in der Mitte die Klaenge, rechts Suche und Speichern
+struct Sounds : Component
+{
+    struct Item { String name, cat; int factory; File file; };      // factory < 0: eigener Klang
+    struct Grid : Component
+    {
+        Sounds& o; int hot = -1; static constexpr int cols = 4, rowH = 29; Grid (Sounds& s) : o (s) { setWantsKeyboardFocus (true); setTitle (u8 ("Kl\xc3\xa4nge")); }
+        int at (Point<int> q) const { const int i = q.y / rowH * cols + jlimit (0, cols - 1, q.x * cols / jmax (1, getWidth())); return isPositiveAndBelow (i, (int) o.shown.size()) ? i : -1; }
+        Rectangle<int> box (int i) const { const int w = getWidth() / cols; return { (i % cols) * w, i / cols * rowH, w - 6, rowH - 4 }; }
+        void mouseMove (const MouseEvent& e) override { const int i = at (e.getPosition()); if (i != hot) { hot = i; repaint(); } }
+        void mouseExit (const MouseEvent&) override { hot = -1; repaint(); }
+        void mouseUp (const MouseEvent& e) override { if (const int i = at (e.getPosition()); i >= 0 && ! e.mouseWasDraggedSinceMouseDown()) o.load (o.shown[(size_t) i]); }
+        bool keyPressed (const KeyPress& k) override { const int d = k == KeyPress::rightKey ? 1 : k == KeyPress::leftKey ? -1 : k == KeyPress::downKey ? cols : k == KeyPress::upKey ? -cols : 0; if (d) o.step (d); return d != 0; }
+        void focusGained (FocusChangeType) override { repaint(); } void focusLost (FocusChangeType) override { repaint(); }
+        void paint (Graphics& g) override
+        {
+            for (int i = 0; i < (int) o.shown.size(); ++i)
+            {
+                const auto r = box (i); if (! g.clipRegionIntersects (r)) continue; const auto& q = o.shown[(size_t) i]; const bool on = o.isCurrent (q);
+                g.setColour (on ? cream : i == hot ? edge : cell); g.fillRoundedRectangle (r.toFloat(), 3); if (on && hasKeyboardFocus (false)) { g.setColour (modeCol[0]); g.drawRoundedRectangle (r.toFloat().reduced (1), 3, 2); }
+                g.setColour (on ? black : cream); g.setFont (font (15, on)); g.drawText (q.name, r.reduced (9, 0), Justification::centredLeft);
+                if (q.factory < 0) { g.setColour (on ? black : modeCol[0]); g.fillEllipse (Rectangle<float> (6, 6).withCentre ({ (float) r.getRight() - 11, (float) r.getCentreY() })); }
+            }
+            if (o.shown.empty()) { g.setColour (dim); g.setFont (font (16)); g.drawText (o.cat == 1 && o.search.isEmpty() ? u8 ("Noch keine eigenen Kl\xc3\xa4nge. Rechts benennen und speichern.") : u8 ("Kein Klang gefunden."), getLocalBounds().withHeight (60), Justification::centredLeft); }
+        }
+    };
+    OsmiaProcessor& pr; std::vector<Item> all, shown; StringArray cats; int cat = 0; OwnedArray<TextButton> cb; Grid grid { *this }; Viewport vp; TextEditor search, name; ComboBox group; TextButton save { "Speichern" }, bin { "In den Papierkorb" }, folder { "Ordner zeigen" }; String note; std::function<void()> changed;
+
+    Sounds (OsmiaProcessor& p) : pr (p)
+    {
+        cats = { "Alle", "Eigene" }; for (auto& q : presets()) cats.addIfNotAlreadyThere (q.cat); cats.removeString ("Init");
+        for (int i = 0; i < cats.size(); ++i) { auto* b = cb.add (new TextButton (cats[i])); b->setComponentID ("cat" + String (i)); b->onClick = [this, i] { cat = i; filter(); vp.setViewPosition (0, 0); }; addAndMakeVisible (b); }
+        vp.setViewedComponent (&grid, false); vp.setScrollBarsShown (true, false); vp.setScrollBarThickness (10); vp.getVerticalScrollBar().setColour (ScrollBar::thumbColourId, dim); addAndMakeVisible (vp);
+        for (auto* t : { &search, &name }) { t->setFont (font (16)); t->setIndents (8, 6); addAndMakeVisible (t); }
+        search.setTitle ("Suche"); search.setTextToShowWhenEmpty ("Suchen", dim); search.onTextChange = [this] { filter(); }; search.onEscapeKey = [this] { search.clear(); filter(); };
+        name.setTitle ("Name des Klangs"); name.setComponentID ("soundName"); name.setTextToShowWhenEmpty ("Name", dim); name.setInputRestrictions (32); name.onTextChange = [this] { note = {}; labels(); }; name.onReturnKey = [this] { store(); };
+        for (int i = 2; i < cats.size(); ++i) group.addItem (cats[i], i); group.setTitle ("Kategorie"); group.setSelectedId (4, dontSendNotification); addAndMakeVisible (group);
+        save.setComponentID ("soundSave"); save.onClick = [this] { store(); }; bin.onClick = [this] { remove(); }; folder.onClick = [] { OsmiaProcessor::presetFolder().createDirectory(); OsmiaProcessor::presetFolder().revealToUser(); };
+        for (auto* b : { &save, &bin, &folder }) addAndMakeVisible (b); scan();
+    }
+    String current() const { const auto n = pr.state.state.getProperty ("preset").toString(); return n.isEmpty() ? String ("Init") : n; }
+    bool own() const { return (bool) pr.state.state.getProperty ("user", false); }
+    bool isCurrent (const Item& q) const { return q.name == current() && (q.factory < 0) == own(); }
+    void scan()
+    {
+        all.clear(); int i = 0; for (auto& q : presets()) all.push_back ({ q.name, q.cat, i++, {} });
+        std::vector<Item> mine; for (const auto& f : OsmiaProcessor::presetFolder().findChildFiles (File::findFiles, false, "*.osmia")) { XmlDocument d (f); if (const auto x = d.getDocumentElement (true); x != nullptr && x->hasTagName ("OSMIA_PRESET")) mine.push_back ({ x->getStringAttribute ("name", f.getFileNameWithoutExtension()), x->getStringAttribute ("category"), -1, f }); }
+        std::sort (mine.begin(), mine.end(), [] (auto& a, auto& b) { return a.name.compareNatural (b.name) < 0; }); all.insert (all.end(), mine.begin(), mine.end()); filter();
+    }
+    void filter()
+    {
+        shown.clear(); const auto t = search.getText().trim(); for (auto& q : all) if ((cat == 0 || (cat == 1 ? q.factory < 0 : q.cat == cats[cat])) && (t.isEmpty() || q.name.containsIgnoreCase (t) || q.cat.containsIgnoreCase (t))) shown.push_back (q);
+        for (int i = 0; i < cb.size(); ++i) cb[i]->setToggleState (i == cat, dontSendNotification); size(); labels(); repaint();
+    }
+    void size() { grid.setSize (vp.getWidth() - 14, jmax (vp.getHeight(), ((int) shown.size() + Grid::cols - 1) / Grid::cols * Grid::rowH)); grid.repaint(); }
+    void labels()
+    {
+        const auto n = name.getText().trim(); save.setButtonText (n.isNotEmpty() && OsmiaProcessor::userFile (n).existsAsFile() ? u8 ("\xc3\x9c""berschreiben") : String ("Speichern")); save.setEnabled (n.isNotEmpty()); save.setAlpha (n.isNotEmpty() ? 1.0f : 0.45f);
+        bin.setVisible (own()); repaint();
+    }
+    void load (const Item& q)
+    {
+        if (q.factory >= 0) pr.loadPreset (q.factory); else if (! pr.loadUser (q.file)) { note = "Datei ist nicht lesbar."; scan(); return; }
+        note = {}; sync(); if (changed) changed();
+    }
+    void sync() { name.setText (own() ? current() : String(), false); if (own()) for (auto& q : all) if (isCurrent (q)) { const int i = cats.indexOf (q.cat); if (i >= 2) group.setSelectedId (i, dontSendNotification); } labels(); grid.repaint(); }
+    void step (int d)
+    {
+        if (shown.empty()) return; const int n = (int) shown.size(); int c = -1; for (int i = 0; i < n; ++i) if (isCurrent (shown[(size_t) i])) c = i;
+        const int t = c < 0 ? 0 : std::abs (d) == 1 ? (c + d + n) % n : jlimit (0, n - 1, c + d); load (shown[(size_t) t]); const auto r = grid.box (t); if (r.getY() < vp.getViewPositionY()) vp.setViewPosition (0, r.getY()); else if (r.getBottom() > vp.getViewPositionY() + vp.getViewHeight()) vp.setViewPosition (0, r.getBottom() - vp.getViewHeight());
+    }
+    void store()
+    {
+        const auto n = name.getText().trim(); if (n.isEmpty()) return; const bool ok = pr.saveUser (n, group.getText());
+        search.setText ({}, false); if (ok) cat = 1; scan(); sync(); note = ok ? String ("Gespeichert.") : u8 ("Speichern nicht m\xc3\xb6glich."); repaint(); if (changed) changed();
+    }
+    void remove()
+    {
+        for (auto& q : all) if (q.factory < 0 && isCurrent (q)) { const bool ok = q.file.moveToTrash(); if (ok) pr.state.state.setProperty ("user", false, nullptr); scan(); sync(); note = ok ? String ("Liegt im Papierkorb.") : u8 ("L\xc3\xb6schen nicht m\xc3\xb6glich."); repaint(); if (changed) changed(); return; }
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (12, 10); auto l = r.removeFromLeft (120); const int h = l.getHeight() / cb.size(); for (auto* b : cb) b->setBounds (l.removeFromTop (h).withTrimmedBottom (3));
+        r.removeFromLeft (14); auto q = r.removeFromRight (210); r.removeFromRight (10); vp.setBounds (r);
+        search.setBounds (q.removeFromTop (32)); q.removeFromTop (44); name.setBounds (q.removeFromTop (32)); q.removeFromTop (6); group.setBounds (q.removeFromTop (30)); q.removeFromTop (6); save.setBounds (q.removeFromTop (32)); q.removeFromTop (30);
+        folder.setBounds (q.removeFromBottom (28)); q.removeFromBottom (6); bin.setBounds (q.removeFromBottom (28)); size();
+    }
+    void paint (Graphics& g) override { g.setColour (dim); g.setFont (font (14, true)); g.drawText ("Eigenen Klang speichern", name.getX(), name.getY() - 24, 210, 20, Justification::left); g.setColour (cream); g.setFont (font (14)); g.drawText (note, save.getX(), save.getBottom() + 4, 210, 22, Justification::left); }
+};
 } // namespace
 
 //==============================================================================
 struct Panel : Component, Timer
 {
-    OsmiaProcessor& pr; View view; OwnedArray<TextButton> nav, tabs, modes; OwnedArray<Knob> knobs; OwnedArray<Cell> cells; OwnedArray<Row> rows; ComboBox preset; TextButton prev { "<" }, next { ">" }, load { "Sample laden" }, envSelect { "Select" }, routing { "Routing" }, linkB { "Link" };
+    OsmiaProcessor& pr; View view; OwnedArray<TextButton> nav, tabs, modes; OwnedArray<Knob> knobs; OwnedArray<Cell> cells; OwnedArray<Row> rows; Sounds sounds; TextButton preset, store { "Speichern" }, prev { "<" }, next { ">" }, load { "Sample laden" }, envSelect { "Select" }, routing { "Routing" }, linkB { "Link" };
     OwnedArray<PKnob> pk; PKnob *kOsc[kOscs][7] {}, *kLev[kOscs] {}, *kFil[6] {}, *kEnv[2][6] {}, *kDf[3] {}, *kLfo[3] {}, *kMaster = nullptr;
-    std::unique_ptr<FileChooser> fc; MidiKeyboardComponent kb; int page = -1, shown[kOscs] { -1, -1, -1 }, bank = 0, pair = 0; PKnob* lfoPick = nullptr;
+    std::unique_ptr<FileChooser> fc; MidiKeyboardComponent kb; int page = -1, back = 0, shown[kOscs] { -1, -1, -1 }, bank = 0, pair = 0; PKnob* lfoPick = nullptr;
     static constexpr int side = 148, top = 50, viewH = 296, py = 458, ph = 322;
     static constexpr int envA[3] = { 1, 2, 4 }, envB[3] = { 0, 3, 5 };       // Paare des Select-Tasters: oben / unten
 
-    Panel (OsmiaProcessor& p) : pr (p), view (p), kb (p.keys, MidiKeyboardComponent::horizontalKeyboard)
+    Panel (OsmiaProcessor& p) : pr (p), view (p), sounds (p), kb (p.keys, MidiKeyboardComponent::horizontalKeyboard)
     {
         const char* n[] = { "Osc 1", "Osc 2", "Osc 3", "Filter", "Env", "LFO", "Matrix", "Effekte" }; const char* id[] = { "osc1", "osc2", "osc3", "filter", "env", "lfo", "matrix", "fx" };
         for (int i = 0; i < 8; ++i) { auto* b = nav.add (new TextButton (n[i])); b->setComponentID (id[i]); b->onClick = [this, i] { if (i == pgFilter && page == pgFilter) view.former = ! view.former; setPage (i); }; addAndMakeVisible (b); b->setBounds (172 + i * 119, 9, 113, 32); }
-        int i = 1; for (auto& q : presets()) preset.addItem (q.name, i++);
-        preset.setTitle ("Preset"); preset.onChange = [this] { pr.loadPreset (preset.getSelectedId() - 1); };
-        prev.setTitle ("Vorheriges Preset"); next.setTitle (String::fromUTF8 ("N\xc3\xa4""chstes Preset")); prev.onClick = [this] { step (-1); }; next.onClick = [this] { step (1); };
+        preset.setTitle (u8 ("Kl\xc3\xa4nge \xc3\xb6""ffnen")); preset.setComponentID ("sounds"); preset.onClick = [this] { if (page == pgSounds) setPage (back); else { back = page; sounds.scan(); sounds.sync(); setPage (pgSounds); } };
+        store.onClick = [this] { if (page != pgSounds) preset.onClick(); sounds.name.grabKeyboardFocus(); }; sounds.changed = [this] { timerCallback(); };
+        prev.setTitle ("Vorheriges Preset"); next.setTitle (String::fromUTF8 ("N\xc3\xa4""chstes Preset")); prev.onClick = [this] { sounds.step (-1); }; next.onClick = [this] { sounds.step (1); };
         load.onClick = [this]
         {
             fc = std::make_unique<FileChooser> ("Sample laden", File::getSpecialLocation (File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.flac;*.mp3");
             fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& c) { if (c.getResult().existsAsFile() && ! pr.loadSample (c.getResult())) AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Osmia", "Diese Datei konnte nicht gelesen werden."); });
         };
         view.pick = [this] (int l) { pickLfo (l); };
-        for (auto* c : std::initializer_list<Component*> { &preset, &prev, &next, &load, &view, &kb }) addAndMakeVisible (c);
+        for (auto* c : std::initializer_list<Component*> { &preset, &store, &prev, &next, &load, &view, &kb }) addAndMakeVisible (c); addChildComponent (sounds); sounds.setBounds (16, top, W - 32, viewH + 57);
         kb.setAvailableRange (24, 108); kb.setKeyWidth ((float) (W - 32) / 50.0f); kb.setScrollButtonsVisible (false); kb.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffe9e2d4)); kb.setColour (MidiKeyboardComponent::blackNoteColourId, black); kb.setColour (MidiKeyboardComponent::keyDownOverlayColourId, modeCol[1].withAlpha (0.85f));
-        setSize (W, H); load.setBounds (W - 144, 9, 128, 32); prev.setBounds (276, 411, 34, 32); preset.setBounds (316, 411, 330, 32); next.setBounds (652, 411, 34, 32); kb.setBounds (16, 788, W - 32, 50);
+        setSize (W, H); load.setBounds (W - 144, 9, 128, 32); prev.setBounds (276, 411, 34, 32); preset.setBounds (316, 411, 330, 32); next.setBounds (652, 411, 34, 32); store.setBounds (698, 411, 110, 32); kb.setBounds (16, 788, W - 32, 50);
         buildPanel(); setPage (0); timerCallback(); startTimerHz (30);
     }
-    void step (int d) { const int n = (int) presets().size(), cur = jmax (0, preset.getSelectedId() - 1); preset.setSelectedId ((cur + d + n) % n + 1, sendNotificationSync); }
 
     //--- Bedienfeld
     PKnob* add (int x, int y, int w, int h, bool big, std::function<void()> t) { auto* k = pk.add (new PKnob (pr, big)); k->touched = t; addAndMakeVisible (k); k->setBounds (x, y, w, h); return k; }
@@ -430,7 +521,7 @@ struct Panel : Component, Timer
     void setPage (int p)
     {
         page = p; knobs.clear(); cells.clear(); rows.clear(); tabs.clear(); for (int i = 0; i < 8; ++i) nav[i]->setToggleState (i == p, dontSendNotification);
-        const bool two = p == pgFilter || p == pgEnv; view.page = p; view.setVisible (p != pgMatrix); view.setBounds (16 + side, top + 4 + (two ? 32 : 0), W - 2 * (16 + side), viewH - (two ? 32 : 0)); auto& L = pr.live(); const int low = top + viewH + 8;
+        const bool two = p == pgFilter || p == pgEnv; view.page = p; view.setVisible (p != pgMatrix && p != pgSounds); sounds.setVisible (p == pgSounds); preset.setToggleState (p == pgSounds, dontSendNotification); if (p == pgSounds) { repaint(); return; } view.setBounds (16 + side, top + 4 + (two ? 32 : 0), W - 2 * (16 + side), viewH - (two ? 32 : 0)); auto& L = pr.live(); const int low = top + viewH + 8;
         if (p <= pgOsc3)
         {
             const int m = view.mode (p); const auto c = modeCol[m];
@@ -459,13 +550,13 @@ struct Panel : Component, Timer
         }
         else if (p == pgLfo) { const int l = view.lfoSel; knob (0, osmia::lfo (l, 1), "Speed", envCol[l]); knob (1, osmia::lfo (l, 2), "Amount", envCol[l]); knob (2, osmia::lfo (l, lWarp), "Warp", envCol[l]); knob (3, pGlide, "Glide", cream); knob (4, pBend, "Pitchbend", cream); knob (5, pPitchVar, "PitchVar", cream); cellRow ({ { osmia::lfo (l, 0), "LFO " + String (l + 1) + " Form" }, { osmia::lfo (l, lPol), "Polarity" }, { osmia::lfo (l, lFade), "Attack" }, { pVoice, "Stimmen" } }, envCol[l]); }
         else if (p == pgMatrix) { for (int s = 0; s < 8; ++s) { auto* r = rows.add (new Row (pr, bank * 8 + s)); addAndMakeVisible (r); r->setBounds (60, top + 38 + s * 34, W - 120, 29); } tabRow ({ "1-8", "9-16", "17-24", "25-32", "33-40" }, bank, low + 6, [this] (int i) { bank = i; }); }
-        else { knob (0, pChorus, "Chorus", cream); knob (1, pDlyTime, "Delay Time", modeCol[0]); knob (2, pDlyFb, "Delay Feedback", modeCol[0]); knob (3, pDlyMix, "Delay Mix", modeCol[0]); knob (4, pRevSize, "Reverb Size", modeCol[2]); knob (5, pRevMix, "Reverb Mix", modeCol[2]); }
+        else { knob (0, pChorus, "Chorus", cream); knob (1, pDlyTime, "Delay Time", modeCol[0]); knob (2, pDlyFb, "Delay Feedback", modeCol[0]); knob (3, pDlyMix, "Delay Mix", modeCol[0]); knob (4, pRevSize, "Reverb Size", modeCol[2]); knob (5, pRevMix, "Reverb Mix", modeCol[2]); cellRow ({ { pPatch, "Preset-Pegel" } }, cream); }
         repaint();
     }
     void timerCallback() override
     {
         for (int o = 0; o < kOscs; ++o) if (view.mode (o) != shown[o]) { bindOsc (o); if (page == o) setPage (page); }
-        const auto name = pr.state.state.getProperty ("preset").toString(); if (preset.getText() != name) { int id = 0; for (int i = 0; i < preset.getNumItems(); ++i) if (preset.getItemText (i) == name) id = i + 1; preset.setSelectedId (id, dontSendNotification); }
+        if (const auto n = sounds.current(); preset.getButtonText() != n) { preset.setButtonText (n); sounds.grid.repaint(); }
         linkB.setButtonText (String (def (pLink).choices[(size_t) view.get (pLink)]));
         view.repaint(); repaint (16, 404, W - 32, 46); for (auto* k : knobs) if (k->live) k->s.repaint();
     }

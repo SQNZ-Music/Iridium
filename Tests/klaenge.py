@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Werksklaenge von Osmia. Erzeugt Source/Presets.h:  python3 Tests/klaenge.py
+Lautheit: Tests/pegel.txt enthaelt je Klang den gemessenen Ausgleich in dB (Tests/pegel.sh)."""
+import os
+H=os.path.dirname(os.path.abspath(__file__))
+SRC={'-':0,'l1':1,'l2':2,'l3':3,'l4':4,'l5':5,'l6':6,'fe1':7,'fe2':8,'e1':9,'e2':10,'e3':11,'amp':12,'vel':13,'whl':14,'at':15,'key':16,'rnd':17}
+DST={'cut1':25,'res1':26,'cut2':27,'res2':28,'dfa':29,'dfc':30,'pit':31,'vca':32}
+for o in range(3):
+    for i,n in enumerate(['p','0','1','2','3','4','lvl','pan']): DST[f'o{o+1}{n}']=1+8*o+i
+TAB={'pulse':0,'peak':1,'vowel':2,'glass':3,'sync':4,'shard':5,'fold':6,'draw':7}
+SH={n:(i+.5)/8 for i,n in enumerate(['saw','sine','tri','sqr','pink','white','ping','geiger'])}; SH['saw']=0
+RAT=[.5,1,1.5,2,3,3.5,4,5,6,7,9,11]; LS={'sine':0,'tri':1,'sqr':2,'down':3,'up':4,'sh':5}
+FT={n:i for i,n in enumerate([k+q+s for k in('lp','hp','bp') for q in('','sat','dirty') for s in('12','24')])}
+DF={n:i for i,n in enumerate(['off','drive','gain','comb+','comb-','bits','ring','lp12','lp24','hp12','hp24','bp12','bp24','no12','no24'])}
+LK={n:i for i,n in enumerate(['single','boost','twin','esc','opp','endless','indep','linked'])}
+def _o(mode,mac,lvl,semi,fine,spr,pan,dest,**k): return dict(mode=mode,**{f'm{i}':v for i,v in enumerate(mac)},lvl=lvl,semi=semi,fine=fine,spr=spr,pan=pan,dest=dest,**k)
+def WT(t,pos=0,lvl=.85,semi=0,fine=0,spec=.5,fx=0,noisy=0,trav=.5,uni=1,det=.35,spr=.6,bend=0,pan=0,dest=0): return _o(0,[pos,spec,fx,noisy,trav],lvl,semi,fine,spr,pan,dest,table=TAB[t],uni=uni,det=det,warp=bend)
+def WF(s,lvl=.85,semi=0,fine=0,n=1,det=.4,warp=.5,sync=1,spr=.6,pan=0,dest=0): return _o(1,[SH[s],(n-1)/7,warp,det,(sync-1)/7],lvl,semi,fine,spr,pan,dest)
+def PT(pos=.3,lvl=.85,semi=0,fine=0,n=8,len=.7,spread=.1,trav=.5,jit=.3,spr=1,pan=0,dest=0): return _o(2,[pos,(n-1)/7,len,spread,trav],lvl,semi,fine,spr,pan,dest,warp=jit)
+def RS(tm=.5,lvl=.9,semi=0,fine=0,rep=1,exc=0,spread=.5,q=.68,spr=.6,pan=0,dest=0): return _o(3,[tm,(rep-1)/15.99+(.001 if rep>1 else 0),exc,spread,q],lvl,semi,fine,spr,pan,dest)
+def KN(tm=.3,r=1,lvl=.85,semi=0,fine=0,fb=0,d2=0,r2=1,uni=1,det=.35,spr=.6,pan=0,dest=0): return _o(4,[tm,(RAT.index(r)+.5)/12,fb,d2,(RAT.index(r2)+.5)/12],lvl,semi,fine,spr,pan,dest,uni=uni,det=det)
+ALL=[]
+FERTIG={'Peak Bass','Sync Lead','Kernel Keys','Glass Horizon','Particle Cloud','Struck Metal','Wide Saws','Shard Sequence','Twin Peaks Pad','Comb Strings'}
+def P(cat,name,osc,f=('lp24',19912,.0,0,.3),fe=None,a=(.005,.6,.8,.3,.65),m='',l={},fx='',mono=0,f2=None,df=None,e={},**x):
+    """osc Liste, f (Typ,Cutoff,Reso,EnvAmount,Keytrack), fe (A,D,S,R,Velo), a (A,D,S,R,Velo), m 'quelle>ziel:staerke ...', l {n:(form,hz,fade)}, fx 'cho dm dt df rs rm', e {1..3:(A,D,S,R)}"""
+    v={}
+    for i,o in enumerate(osc): v.update({f'osc{i+1}_{k}':z for k,z in o.items()})
+    if len(osc) and 'osc1_lvl' not in v: v['osc1_lvl']=.85
+    v.update(type1=FT[f[0]],cut1=f[1],res1=f[2],env1_m=f[3],key1=f[4],type2=1,key2=f[4])
+    if fe: v.update(dict(zip(['env1_a','env1_d','env1_s','env1_r','env1_v'],fe)))
+    if f2: v.update(link=LK[f2[0]],type2=FT[f2[1]]); v.update(dict(zip(['cut2','res2','env2_m'],f2[2:])))
+    v.update(dict(zip(['env0_a','env0_d','env0_s','env0_r','env0_v'],a)))
+    if df: v.update(dftype=DF[df[0]],dfamt=df[1],dfcol=df[2])
+    for n,q in l.items(): v.update({f'lfo{n}_sh':LS[q[0]],f'lfo{n}_rt':q[1],f'lfo{n}_fd':q[2] if len(q)>2 else 0}); 
+    for n,q in e.items(): v.update(dict(zip([f'env{n+2}_{z}' for z in 'adsr'],q)))
+    ms=[z.replace(':','>').split('>') for z in m.split()]
+    if not any(s=='whl' for s,_,_ in ms): ms.append(['whl','cut1','.22'] if f[1]<9000 else ['whl','o10','.3'])
+    for i,(s,d,z) in enumerate(ms): v.update({f'mod{i+1}_src':SRC[s],f'mod{i+1}_dst':DST[d],f'mod{i+1}_amt':float(z)})
+    fxv=dict(cho=0,dm=0,dt=.38,df=.35,rs=.6,rm=.15); it=fx.split(); fxv.update({it[i]:float(it[i+1]) for i in range(0,len(it),2)}); v.update(fxv)
+    v.update(voice=mono,pbr=2,**x)
+    # Die gemessene Huellkurve laeuft exponentiell: nach einem Zehntel der eingestellten Zeit ist der halbe Weg geschafft.
+    # Damit die oben notierten Zeiten so lang klingen, wie sie gemeint sind, werden sie je Klangart gestreckt.
+    if name not in FERTIG:
+        def mal(k,z,hi):
+            if k in v: v[k]=round(min(hi,v[k]*z),4)
+        soft=cat in('Pad','Atmo'); long_=cat in('Keys','Bells')
+        mal('env0_a',2.5 if soft else 2 if cat=='Strings' else 1,10); mal('env0_r',1.7 if soft or long_ else 1.4 if cat in('Pluck','Strings') else 1,15)
+        mal('env0_d',2.5 if long_ else 1.7 if cat=='Pluck' else 1,15)
+        if cat not in('Motion','Drums & FX'):
+            mal('env1_a',2.5 if soft else 1,10); mal('env1_d',2,15)
+            for i in(3,4,5): mal(f'env{i}_d',1.8,15)
+    if cat=='Bass':                                    # auf tiefen Tasten soll der Grundton hoerbar sein, nicht eine Oktave darunter
+        for i in range(len(osc)): v[f'osc{i+1}_semi']+=12
+    ALL.append((cat,name,v))
+MONO=dict(mono=1)
+
+# ---------------------------------------------------------------- Bass
+B='Bass'
+P(B,'Peak Bass',[WT('peak',.2,.95,-12),WF('saw',.7,-12,warp=.35)],('lp24',320,.35,.31,.3),(.001,.28,0,.2),(.002,1,.77,.12,.65),'fe1>o10:.4',drv=.4,glide=.06,fx='rm 0',**MONO)
+P(B,'Deep Tenant',[WF('sine',.95,-12),WF('tri',.4,0)],('lp24',700,.1,.1,.3),(.001,.3,0,.2),(.003,2,.9,.12,.4),fx='rm 0',**MONO)
+P(B,'Clay Foundation',[WF('saw',.8,-12),WF('sqr',.7,-12,-7),WF('sine',.8,-24)],('lpsat24',240,.3,.3,.3),(.001,.45,.1,.2,.1),(.002,1.2,.8,.12,.5),fx='rm 0',**MONO)
+P(B,'Rubber Hive',[WF('sqr',.85,-12,warp=.35)],('lp24',180,.45,.36,.4),(.001,.22,.05,.15,.12),(.002,.9,.6,.1,.5),'vel>res1:.1',fx='rm 0',glide=.03,**MONO)
+P(B,'Acid Nectar',[WF('saw',.9,-12)],('lpsat24',210,.52,.32,.2),(.001,.3,0,.2,.16),(.002,1,.75,.08,.3),'vel>res1:.08 whl>cut1:.3',fx='dm .12 dt .28 df .3 rm .05',glide=.05,**MONO)
+P(B,'Reese Swarm',[WF('saw',.8,-12,n=3,det=.45),WF('saw',.7,-12,9,n=2,det=.5)],('lp24',520,.15,0,.2),None,(.01,1,1,.18,.3),'l1>cut1:.09',{1:('sine',.18)},'cho .2 rm 0',df=('no24',.45,.3),**MONO)
+P(B,'Split Timber',[KN(.32,1,.9,-12,fb=.25),WF('sine',.7,-24)],('lp24',1500,.1,.2,.3),(.001,.3,0,.2,.15),(.002,1.4,.55,.15,.6),'e1>o10:.3',e={1:(.001,.35,0,.2)},fx='rm .04',**MONO)
+P(B,'Solid Kernel',[KN(.28,2,.9,-12),KN(.15,1,.6,-24)],('lp24',3500,0,.15,.3),(.001,.25,0,.2),(.002,1.2,.6,.14,.7),'e1>o10:.4 vel>o10:.15',e={1:(.001,.28,0,.2)},fx='rm .03',**MONO)
+P(B,'Picked Low',[WF('saw',.7,-12,warp=.8),RS(.4,.7,-12,exc=.1,q=.6)],('lp24',600,.2,.3,.3),(.001,.35,.05,.2,.12),(.001,1.6,.5,.15,.7),fx='rm .05')
+P(B,'Hollow Reed Bass',[WF('sqr',.85,-12,warp=.5),WF('sqr',.45,0,4,warp=.3)],('lp24',420,.2,.18,.3),(.001,.5,.2,.2,.1),(.004,1.5,.8,.12,.5),'l1>o12:.12',{1:('tri',.6)},'rm 0',**MONO)
+P(B,'Fold Under',[WT('fold',.15,.9,-12),WF('sine',.8,-24)],('lp24',1200,.15,.1,.3),(.001,.4,.1,.2,.1),(.002,1.4,.85,.12,.5),'e1>o10:.5 whl>o10:.4',e={1:(.001,.5,.1,.2)},fx='rm 0',**MONO)
+P(B,'Slow Wobble',[WF('saw',.85,-12,n=2,det=.3),WF('sqr',.6,-12)],('lpsat24',340,.4,0,.2),None,(.003,1,1,.12,.2),'l1>cut1:.2 whl>res1:.15',{1:('sine',3)},'rm 0',**MONO)
+P(B,'Dirt Digger',[WF('saw',.85,-12),WF('saw',.6,0,5)],('lpdirty24',300,.3,.28,.2),(.001,.35,.1,.2,.1),(.002,1,.8,.1,.4),fx='rm 0',**MONO)
+P(B,'Vowel Bass',[WT('vowel',.2,.9,-12),WF('sine',.6,-24)],('lp24',1800,.1,.1,.3),(.001,.4,.2,.2),(.003,1.2,.85,.12,.5),'e1>o10:.45 vel>o10:.2',e={1:(.02,.4,.1,.2)},fx='rm .03',**MONO)
+P(B,'Sync Digger',[WF('saw',.85,-12,sync=1.6),WF('sine',.7,-24)],('lp24',2200,.15,.15,.3),(.001,.3,.1,.2,.1),(.002,1,.8,.1,.5),'e1>o14:.3',e={1:(.001,.35,0,.2)},fx='rm 0',**MONO)
+P(B,'Dub Weight',[WF('sine',.95,-24),WF('sine',.5,-12,warp=.35)],('lp24',400,.1,0,.2),None,(.006,1,1,.2,.2),fx='dm .1 dt .45 df .45 rm .08',glide=.08,**MONO)
+P(B,'Pulse Runner',[WT('pulse',.3,.85,-12),WT('pulse',.6,.6,-12,7)],('lp24',380,.38,.33,.3),(.001,.2,0,.15,.12),(.001,.5,.3,.1,.5),'l1>o10:.25',{1:('tri',.35)},'rm .04')
+P(B,'Digital Clay',[WT('shard',.2,.8,-12,bend=.2),WF('sine',.8,-24)],('lp12',900,.25,.25,.3),(.001,.25,0,.2,.15),(.002,1,.6,.12,.6),'e1>o10:.35',e={1:(.001,.3,0,.2)},fx='rm .04',df=('bits',.35,.12),**MONO)
+P(B,'Organ Pedal',[WT('draw',.15,.9,-12),WF('sine',.6,-24)],('lp12',1600,0,0,.2),None,(.006,1,1,.08,0),fx='cho .15 rm .1')
+P(B,'Growl Cell',[KN(.4,.5,.85,-12,fb=.45),WF('saw',.5,-12)],('lp24',900,.3,.15,.2),(.001,.5,.3,.2,.1),(.004,1,.95,.12,.3),'l1>o10:.18 whl>o12:.3 l1>cut1:.05',{1:('tri',5.2,.4)},'rm 0',drv=.3,**MONO)
+
+# ---------------------------------------------------------------- Lead
+L='Lead'; VIB='l6>pit:.07 '; V={6:('sine',5.3,.8)}
+P(L,'Sync Lead',[WF('saw',.85,0,sync=2.05,n=3,det=.3),WF('sqr',.63,-12)],('lp24',7000,.1,0,.3),None,(.004,1,.9,.3,.5),'e1>o14:.4 whl>o14:.3 '+VIB,V,'dm .25 rm .2',e={1:(.001,.9,.2,.3)},glide=.08,**MONO)
+P(L,'Solo Mason',[WF('saw',.85,0,n=2,det=.25),WF('saw',.6,-12)],('lpsat24',1600,.25,.18,.4),(.001,.7,.35,.3,.1),(.005,1,.95,.25,.4),VIB+'at>cut1:.15',V,'dm .22 dt .36 rm .18',glide=.07,**MONO)
+P(L,'Whistle Bee',[WF('sine',.9,12),WF('pink',.18,0,warp=.9)],('lp24',6000,0,0,.4),None,(.05,1,1,.25,.3),'l6>pit:.09 whl>o2lvl:.25',{6:('sine',5.6,.6)},'dm .25 dt .42 rm .3',glide=.12,**MONO)
+P(L,'Square Dancer',[WF('sqr',.85,warp=.45),WF('sqr',.5,12,5,warp=.3)],('lp24',2600,.2,.12,.4),(.001,.5,.3,.3,.1),(.004,1,.9,.2,.4),VIB+'l1>o12:.15',{**V,1:('tri',.7)},'dm .25 dt .3 rm .12',glide=.06,**MONO)
+P(L,'Detune Colony',[WF('saw',.85,0,n=7,det=.45,spr=.9),WF('saw',.6,-12,n=5,det=.4,spr=.9)],('lp24',6500,.1,.08,.3),(.001,.6,.4,.3),(.006,1,.95,.35,.3),'at>cut1:.15',{},'dm .22 dt .375 rm .25')
+P(L,'Glass Solo',[WT('glass',.3,.85,0,uni=2,det=.25),WF('sine',.6,0)],('lp24',5000,.1,.1,.4),(.001,.8,.4,.3,.1),(.01,1,.9,.4,.5),'e1>o10:.3 '+VIB,V,'cho .2 dm .25 rm .3',e={1:(.01,1.2,.2,.3)},glide=.05,**MONO)
+P(L,'FM Trumpeter',[KN(.34,1,.85),KN(.2,1,.5,0,6)],('lp24',7000,0,0,.3),None,(.03,1,.95,.2,.5),'e1>o10:.25 vel>o10:.15 whl>o10:.2 '+VIB,V,'dm .18 rm .22',e={1:(.06,.8,.5,.2)},**MONO)
+P(L,'Screamer Cell',[WF('saw',.85),WF('saw',.8,7,4)],('lpdirty24',2400,.42,.12,.3),(.001,.6,.3,.3,.1),(.004,1,1,.2,.2),VIB+'whl>res1:.12',V,'dm .28 dt .34 df .42 rm .2',glide=.09,**MONO)
+P(L,'Fold Singer',[WT('fold',.2,.85),WF('tri',.6,-12)],('lp24',4500,.15,0,.3),None,(.01,1,.95,.3,.3),'e1>o10:.4 whl>o10:.45 '+VIB,V,'dm .22 rm .2',e={1:(.02,1,.3,.3)},glide=.06,**MONO)
+P(L,'Soft Pilot',[WF('tri',.9),WF('sine',.5,12)],('lp24',3000,.05,.05,.4),(.01,1,.5,.3),(.02,1,.95,.3,.5),VIB,V,'cho .15 dm .3 dt .45 rm .3',glide=.1,**MONO)
+P(L,'Fifth Avenue Bee',[WF('saw',.8,0,n=2,det=.3),WF('saw',.7,7,-4),WF('sqr',.5,-12)],('lp24',2800,.25,.15,.3),(.001,.5,.3,.3,.1),(.004,1,.9,.25,.4),'whl>cut1:.25',{},'dm .25 dt .28 rm .15',glide=.04,**MONO)
+P(L,'Vocal Drone Lead',[WT('vowel',.35,.9,uni=2,det=.2),WF('saw',.3,-12)],('lp24',5200,.1,0,.3),None,(.04,1,1,.3,.3),'l2>o10:.15 whl>o10:.4 '+VIB,{**V,2:('sine',.22)},'cho .25 dm .2 rm .3',glide=.08,**MONO)
+P(L,'Bit Pilot',[WF('sqr',.85,warp=.25),WF('tri',.6,12)],('lp12',9000,0,0,.2),None,(.001,1,.95,.1,.2),'l6>pit:.08',{6:('sqr',6,.5)},'dm .22 dt .25 df .4 rm .05',df=('bits',.6,.25),**MONO)
+P(L,'Ring Fighter',[WF('saw',.7),WF('sine',.3,19)],('lp24',5500,.15,.1,.3),(.001,.6,.3,.3),(.004,1,.9,.25,.3),'e1>o2p:.35 whl>cut1:.2',{},'dm .25 rm .18',e={1:(.001,.5,0,.2)},ring12=.6,glide=.05,**MONO)
+P(L,'Warm Theremin',[WF('sine',.95,warp=.42)],('lp24',3500,0,0,.4),None,(.08,1,1,.3,.2),'l6>pit:.1',{6:('sine',5.8,.3)},'dm .2 dt .48 rm .35',glide=.25,**MONO)
+P(L,'Poly Spark',[WF('saw',.8,n=2,det=.3),WF('sqr',.55,12,warp=.3)],('lp24',1900,.3,.25,.4),(.001,.45,.1,.3,.12),(.002,1.2,.7,.3,.6),fx='cho .2 dm .2 dt .3 rm .18')
+
+# ---------------------------------------------------------------- Pad
+D='Pad'
+P(D,'Glass Horizon',[WT('glass',.25,.84,uni=4,det=.45),WT('vowel',.4,.71,-12,uni=2)],('lp24',2600,.1,0,.3),None,(1.2,3,.89,2.8),'l1>o10:.3 l1>o20:-.35',{1:('sine',.09)},'cho .4 rs .85 rm .45')
+P(D,'Twin Peaks Pad',[WF('saw',.74,n=5.2,det=.45,spr=1)],('lp24',1100,.5,0,.3),None,(.7,2,.9,2),'l2>cut1:.1',{2:('sine',.13)},'cho .3 rm .4',f2=('twin','lp24'))
+P(D,'Wide Saws',[WF('saw',.85,n=8,det=.5,spr=1),WF('saw',.74,-12,n=4.5)],('lp24',5000,.1,.09,.3),(.05,1.5,.4,.6),(.02,1,.89,.7),fx='rm .3')
+P(D,'Morning Meadow',[WF('saw',.7,n=4,det=.4,spr=1),WF('tri',.7,-12),WT('glass',.5,.45,12,uni=3)],('lp24',1400,.12,.1,.3),(1.5,3,.5,2),(.9,3,.9,2.5),'l1>cut1:.06 l2>o30:.25',{1:('sine',.11),2:('tri',.07)},'cho .35 rs .85 rm .42')
+P(D,'Slow Pollen',[PT(.2,.85,n=8,len=.85,spread=.12,trav=.56,jit=.5),WF('sine',.6,-12)],('lp24',3500,.05,0,.3),None,(1.6,3,.95,3.2),'l1>o10:.12 l2>cut1:.08',{1:('sine',.06),2:('sine',.1)},'dm .15 rs .9 rm .5')
+P(D,'Velvet Wall',[WF('sqr',.7,n=3,det=.3,warp=.4,spr=.8),WF('sqr',.6,-12,5,warp=.6)],('lp24',850,.15,.1,.3),(1,2.5,.5,1.8),(.6,2,.95,1.8),'l1>o12:.18 l1>o22:-.18',{1:('tri',.21)},'cho .5 rs .75 rm .35')
+P(D,'Vowel Choir Pad',[WT('vowel',.3,.8,uni=5,det=.35,spr=1),WT('vowel',.55,.6,12,uni=3,det=.4)],('lp24',4200,.05,0,.3),None,(.8,2,.95,2),'l1>o10:.25 l2>o20:.2',{1:('sine',.12),2:('sine',.17)},'cho .3 rs .85 rm .45')
+P(D,'Opposition Drift',[WF('saw',.75,n=5,det=.4,spr=1),WF('saw',.6,12,n=3,det=.4)],('lp24',900,.42,0,.2),None,(1,2,.95,2.4),'l1>cut1:.13',{1:('sine',.08)},'cho .25 rs .85 rm .4',f2=('opp','bp24'))
+P(D,'Endless Garden',[WT('draw',.5,.8,uni=4,det=.3,spr=1),WF('saw',.55,-12,n=3)],('bp24',1500,.4,0,.2),None,(1.2,2,.95,2.5),'l1>cut1:.2',{1:('up',.05)},'cho .3 rs .85 rm .4',f2=('endless','bp24'))
+P(D,'Winter Cells',[WT('glass',.7,.75,12,uni=4,det=.4,spr=1),KN(.12,3,.6,uni=2)],('lp24',6000,.1,0,.3),None,(1.1,3,.9,3),'l1>o10:.3 l2>o20:.1',{1:('sine',.07),2:('tri',.13)},'cho .35 dm .15 dt .6 rs .9 rm .5')
+P(D,'Brass Dusk',[WF('saw',.8,n=4,det=.35,spr=.8),WF('saw',.7,-12,6,n=2)],('lpsat24',420,.12,.24,.3),(.9,2.5,.55,1.2),(.25,2,.95,1.2),'at>cut1:.12',{},'cho .3 rs .7 rm .3')
+P(D,'Dark Mason',[WF('saw',.75,-12,n=4,det=.35),WT('fold',.1,.6,0,uni=2)],('lp24',480,.2,.08,.2),(2,4,.4,2),(1.2,3,.95,2.6),'l1>o20:.3 l2>cut1:.06',{1:('sine',.05),2:('sine',.09)},'rs .9 rm .45')
+P(D,'Shimmer Comb',[WF('saw',.7,n=5,det=.4,spr=1),WF('sine',.55,12)],('lp24',3800,.05,0,.3),None,(.8,2,.95,2.4),'l1>dfa:.12 l2>cut1:.06',{1:('sine',.07),2:('sine',.15)},'cho .3 rs .85 rm .42',df=('comb+',.5,.7))
+P(D,'Notch Weaver',[WF('saw',.75,n=6,det=.4,spr=1),WF('sqr',.5,-12)],('lp24',4500,.05,0,.3),None,(.5,2,.95,1.8),'l1>dfa:.18',{1:('tri',.1)},'cho .2 rs .75 rm .35',df=('no24',.55,.2))
+P(D,'Breath of Clay',[WF('pink',.45,warp=.85),WT('vowel',.2,.75,uni=3),WF('sine',.6,-12)],('lp24',3000,.1,0,.3),None,(1,2,.95,2.2),'l1>o20:.25 l2>o1lvl:.15',{1:('sine',.1),2:('sine',.23)},'cho .2 rs .85 rm .45')
+P(D,'Fifth Element Pad',[WF('saw',.7,n=4,det=.35,spr=1),WF('saw',.6,7,n=3,det=.35,spr=1),WF('tri',.6,-12)],('lp24',1300,.15,.12,.3),(1,3,.4,2),(.7,2,.92,2),'l1>cut1:.05',{1:('sine',.14)},'cho .3 rs .8 rm .4')
+P(D,'Particle Veil',[PT(.6,.8,12,n=8,len=.6,spread=.2,jit=.7),PT(.3,.7,0,n=6,len=.9,spread=.1,jit=.4)],('lp24',4500,.05,0,.3),None,(1.4,3,.95,3),'l1>o10:.25 l2>o20:.2',{1:('sine',.05),2:('sine',.08)},'cho .2 rs .92 rm .5')
+P(D,'Analog Honey',[WF('saw',.8,n=2,det=.35,spr=.8),WF('saw',.75,0,-8,n=2,det=.4,spr=.8)],('lp24',1000,.18,.13,.35),(.4,2,.45,1),(.3,2,.95,1.1),'l1>cut1:.04 whl>cut1:.25',{1:('sine',.3)},'cho .45 rs .6 rm .25')
+P(D,'Frozen Pond',[WT('shard',.4,.7,uni=4,det=.3,spr=1),WF('sine',.7,-12)],('lp24',2200,.1,0,.3),None,(1.5,3,.95,3.2),'l1>o10:.2 l2>o11:.12',{1:('sine',.04),2:('sine',.09)},'cho .3 dm .15 dt .7 df .5 rs .92 rm .5')
+P(D,'High Shelf',[WF('saw',.75,n=6,det=.4,spr=1),WF('saw',.6,12,n=4,det=.4,spr=1)],('hp12',380,.2,0,.3),None,(.6,2,.95,1.8),'l1>cut1:.06 whl>cut1:.15',{1:('sine',.12)},'cho .25 rs .8 rm .42')
+
+# ---------------------------------------------------------------- Keys
+K='Keys'
+P(K,'Kernel Keys',[KN(.15,1,1),KN(.1,11,.59)],('lp24',9000,.1,0,.3),None,(.005,2.2,0,.4),'e1>o10:.3 vel>o10:.15',e={1:(.001,.7,0,.3)},fx='cho .3 rm .2')
+P(K,'Tine Memory',[KN(.2,1,.9),KN(.16,7,.42)],('lp24',8000,0,0,.2),None,(.001,3.5,.15,.35,.75),'e1>o20:.3 vel>o10:.22 l1>vca:.1',{1:('sine',4.6)},'cho .25 rm .18',e={1:(.001,.25,0,.2)})
+P(K,'Reed Cabinet',[KN(.25,1,.85,fb=.2),WF('sqr',.3,0,warp=.35)],('lp24',2600,.1,.12,.3),(.001,.5,.2,.2,.12),(.002,2.6,.45,.2,.7),'vel>o10:.2 l1>vca:.18',{1:('sine',5.2)},'rm .15',df=('drive',.18,.2))
+P(K,'Drawbar Stage',[WT('draw',.45,.85),WT('draw',.7,.5,0,3)],('lp12',7000,0,0,.1),None,(.004,1,1,.06,0),'whl>o10:.4 l1>pit:.045',{1:('sine',6.4)},'cho .45 rm .18')
+P(K,'Church Clay',[WT('draw',.85,.8,uni=2,det=.15,spr=.8),WT('draw',.3,.7,-12),WT('draw',.6,.45,12)],('lp12',8000,0,0,.1),None,(.03,1,1,.25,0),fx='rs .95 rm .5')
+P(K,'Pluck Clavichord',[WF('sqr',.8,warp=.22),WF('saw',.4,12)],('lp24',1300,.25,.28,.4),(.001,.5,.05,.2,.15),(.001,1.8,.25,.12,.7),fx='rm .1')
+P(K,'Harpsi Cell',[WF('sqr',.75,warp=.08),WF('sqr',.6,12,3,warp=.1)],('hp12',220,.05,0,.3),None,(.001,3,.1,.12,.25),'whl>o12:.2',fx='rs .5 rm .22')
+P(K,'Glass Piano',[KN(.18,2,.85),RS(.3,.6,0,q=.62),WF('sine',.5,-12)],('lp24',6500,0,.05,.3),(.001,1,.2,.4,.15),(.001,3.8,.1,.5,.75),'e1>o10:.25 vel>o10:.12',e={1:(.001,.4,0,.3)},fx='rs .75 rm .28')
+P(K,'Soft Hammer',[WF('tri',.85),KN(.14,3,.5),RS(.6,.4,0,q=.5)],('lp24',1500,.05,.16,.4),(.001,1.2,.1,.4,.2),(.002,3.5,.12,.4,.75),fx='rs .6 rm .22')
+P(K,'Chorus Electric',[KN(.17,1,.9,uni=2,det=.2),KN(.1,4,.4)],('lp24',5000,0,.06,.3),(.001,.8,.1,.3,.12),(.001,3,.2,.35,.7),'e1>o10:.18 vel>o10:.15',e={1:(.001,.5,0,.3)},fx='cho .6 rm .2')
+P(K,'Vintage Poly',[WF('saw',.8),WF('sqr',.65,0,6,warp=.4)],('lp24',900,.2,.24,.4),(.002,.9,.25,.35,.1),(.003,1.8,.6,.35,.5),fx='cho .4 rm .18')
+P(K,'Wave Stage',[WT('peak',.15,.85,uni=2,det=.2),WF('sine',.6,-12)],('lp24',3500,.08,.1,.4),(.001,1,.1,.4,.15),(.002,2.6,.25,.4,.7),'e1>o10:.4 vel>o10:.15',e={1:(.001,.6,.05,.3)},fx='cho .3 dm .1 rm .22')
+P(K,'Toy Keys',[WF('tri',.85,12),KN(.12,6,.4,12)],('lp24',7000,0,0,.2),None,(.001,1.4,0,.3,.5),fx='rs .4 rm .2')
+P(K,'House Stabs',[WF('saw',.8,n=3,det=.3),WF('saw',.6,12,n=2,det=.3),WF('sqr',.6,-12)],('lp24',1100,.25,.24,.3),(.001,.5,.05,.25,.08),(.001,.9,.2,.25,.3),fx='dm .15 dt .36 rm .25')
+P(K,'Organ House',[KN(.3,2,.9),WF('sine',.6,-12)],('lp24',5000,0,.05,.2),(.001,.2,0,.2),(.001,.8,.4,.1,.3),'e1>o10:.2',e={1:(.001,.2,0,.1)},fx='cho .1 rm .15')
+P(K,'Lo Fi Attic',[KN(.18,1,.9),WF('pink',.1,0,warp=.3)],('lp24',2200,.1,.06,.3),(.001,.8,.1,.3,.1),(.004,3,.2,.35,.6),'l1>pit:.05 l2>pit:.04 vel>o10:.15',{1:('sine',.7),2:('sh',.4)},'rm .15',df=('bits',.35,.3))
+
+# ---------------------------------------------------------------- Pluck
+K='Pluck'
+P(K,'Dew Drop',[WF('tri',.85),WT('glass',.2,.5,12)],('lp24',900,.25,.35,.4),(.001,.35,0,.3,.12),(.001,1,0,.5,.6),fx='cho .15 dm .28 dt .375 df .45 rs .75 rm .3')
+P(K,'Tight Saws',[WF('saw',.85,n=5,det=.35,spr=.9)],('lp24',500,.2,.42,.3),(.001,.3,0,.2,.1),(.001,.8,0,.25,.5),fx='dm .2 dt .28 rm .22')
+P(K,'Kalimba Clay',[KN(.1,5,.85),WF('sine',.6)],('lp24',6000,0,0,.3),None,(.001,1.4,0,.5,.7),'e1>o10:.3 vel>o10:.12',e={1:(.001,.12,0,.1)},fx='dm .12 rs .6 rm .25')
+P(K,'Harp of Reeds',[RS(.45,.9,0,exc=.05,q=.62),WF('tri',.45)],('lp24',5500,.05,.08,.4),(.001,1,.1,.4,.12),(.001,3,0,.9,.6),fx='rs .8 rm .35')
+P(K,'Nylon Cell',[RS(.35,.85,0,exc=.15,q=.55),WF('sine',.4)],('lp24',3200,.05,.1,.4),(.001,.6,0,.3,.15),(.001,2.2,0,.35,.7),fx='rs .5 rm .2')
+P(K,'Shard Pick',[WT('shard',.3,.85,bend=.2),WT('pulse',.5,.5,12)],('lp24',1100,.35,.3,.4),(.001,.3,0,.2,.15),(.001,.9,0,.3,.6),'rnd>o10:.15',fx='dm .25 dt .3 rm .2')
+P(K,'Trance Seed',[WF('saw',.8,n=7,det=.4,spr=1),WF('saw',.6,12,n=5,det=.4,spr=1)],('lp24',900,.2,.36,.3),(.001,.45,.05,.3,.1),(.001,1.1,.1,.35,.4),fx='dm .32 dt .375 df .5 rs .7 rm .3')
+P(K,'Muted Hive',[WF('sqr',.8,warp=.3),WF('saw',.5,-12)],('lp24',300,.3,.3,.5),(.001,.18,0,.15,.12),(.001,.5,0,.12,.5),fx='dm .15 dt .22 rm .12')
+P(K,'Pizzicato Field',[WF('saw',.8,n=3,det=.3),RS(.6,.5,0,q=.45)],('lp24',1800,.1,.15,.4),(.001,.25,0,.2,.12),(.002,.7,0,.2,.6),fx='rs .7 rm .32')
+P(K,'Marsh Koto',[RS(.75,.9,0,exc=.02,spread=.52,q=.6),WF('saw',.25,warp=.9)],('lp24',4500,.12,.12,.4),(.001,.5,0,.3,.15),(.001,2.4,0,.4,.6),'e1>pit:.08',e={1:(.001,.08,0,.05)},fx='rs .55 rm .22')
+P(K,'Digital Rain',[WT('shard',.6,.7,12),KN(.14,7,.6,12)],('lp24',5000,.15,.1,.3),(.001,.4,0,.2),(.001,.8,0,.6,.5),'rnd>o10:.4 rnd>o1pan:.8 rnd>o2pan:-.8',fx='dm .4 dt .28 df .6 rs .8 rm .35')
+P(K,'Fold Pluck',[WT('fold',.1,.85),WF('sine',.6,-12)],('lp24',3500,.1,.1,.4),(.001,.4,0,.3),(.001,1,0,.3,.6),'e1>o10:.6 vel>o10:.15',e={1:(.001,.3,0,.2)},fx='cho .15 dm .2 dt .33 rm .2')
+P(K,'Bandpass Drip',[WF('saw',.9),WF('sqr',.6,7,warp=.3)],('bp24',900,.3,.2,.6),(.001,.4,0,.2,.1),(.001,.8,0,.3,.5),fx='dm .3 dt .25 df .5 rm .25')
+P(K,'Comb Kite',[WF('white',.55,warp=.4),WF('tri',.6)],('lp24',4000,0,.1,.4),(.001,.2,0,.2,.1),(.001,1.2,0,.4,.5),'key>dfa:.55',fx='dm .15 rs .6 rm .25',df=('comb+',.4,.9))
+
+# ---------------------------------------------------------------- Strings und Chor
+S='Strings'
+P(S,'Comb Strings',[WF('saw',.85,n=4,det=.35,spr=.9),WT('draw',.5,.55)],('lp24',6000,.1,0,.3),None,(.15,1,.89,1.2),'key>dfa:.55',fx='rm .35',df=('comb+',.4,.8))
+P(S,'String Machine',[WF('saw',.75,n=2,det=.25,spr=.8),WF('saw',.65,12,3,n=2,det=.25,spr=.8)],('lp12',4200,0,0,.2),None,(.18,1,1,.7,.1),'l1>pit:.03',{1:('sine',5.8)},'cho .8 rs .65 rm .3')
+P(S,'Chamber Bows',[WF('saw',.8,n=3,det=.25,spr=.7),WF('saw',.6,0,-6,warp=.7)],('lp24',2200,.1,.08,.4),(.3,1.5,.6,.5),(.14,1,.95,.45,.6),'l6>pit:.06 l5>pit:.03',{6:('sine',5.4,.7),5:('sh',7)},'rs .7 rm .32')
+P(S,'Solo Bow',[WF('saw',.85,warp=.62),WF('pink',.1,0,warp=.8)],('lp24',2600,.12,.06,.5),(.1,1,.5,.3),(.09,1,.95,.25,.6),'l6>pit:.085 l6>cut1:.02',{6:('sine',5.7,.6)},'rs .6 rm .28',glide=.05,df=('comb+',.62,.3),**MONO)
+P(S,'Low Section',[WF('saw',.8,-12,n=4,det=.3,spr=.8),WF('saw',.6,-12,8,n=2,warp=.7)],('lp24',1100,.1,.08,.3),(.4,1.5,.6,.6),(.2,1,.95,.6,.5),'l6>pit:.05',{6:('sine',5,.8)},'rs .75 rm .3')
+P(S,'Tremolo Field',[WF('saw',.8,n=4,det=.35,spr=.9),WF('saw',.55,12,n=2,det=.3)],('lp24',3000,.08,0,.3),None,(.1,1,.95,.6,.4),'l1>vca:.45 l1>cut1:.03',{1:('tri',8.5)},'rs .7 rm .35')
+P(S,'Hive Choir',[WT('vowel',.25,.85,uni=6,det=.3,spr=1),WT('vowel',.4,.65,-12,uni=3,det=.3)],('lp24',3500,.05,0,.3),None,(.35,1,1,1,.3),'l6>pit:.05 l2>o10:.12 whl>o10:.4',{6:('sine',5.1,.9),2:('sine',.3)},'cho .3 rs .85 rm .42')
+P(S,'Glass Voices',[WT('vowel',.75,.75,12,uni=4,det=.35,spr=1),WT('glass',.2,.55)],('lp24',5000,.05,0,.3),None,(.5,1,1,1.6,.3),'l6>pit:.05 l2>o10:.2',{6:('sine',4.8,1),2:('tri',.15)},'cho .3 dm .12 rs .9 rm .48')
+
+# ---------------------------------------------------------------- Bells und Mallets
+G='Bells'
+P(G,'Struck Metal',[RS(.15,1),RS(.4,.77,12,q=.4)],('lp24',14000,.1,0,.3),None,(.001,1,1,1.6),fx='dm .15 rm .3')
+P(G,'Glass Bee',[KN(.2,3.5,.85),KN(.12,7,.5,12)],('lp24',12000,0,0,.2),None,(.001,5,0,3,.6),'e1>o10:.2 vel>o10:.12',e={1:(.001,1.5,0,1)},fx='cho .2 rs .8 rm .35')
+P(G,'Tower Bell',[KN(.3,1.5,.85,-12,d2=.3,r2=3.5),RS(.25,.6,0,spread=.6)],('lp24',9000,0,0,.2),None,(.001,8,0,5,.5),'e1>o10:.25',e={1:(.001,3,0,2)},fx='rs .9 rm .4')
+P(G,'Vibra Cell',[KN(.12,4,.9),WF('sine',.6)],('lp24',7000,0,0,.3),None,(.001,4,0,1,.7),'e1>o10:.15 vel>o10:.1 l1>vca:.3',{1:('sine',5)},'cho .1 rs .65 rm .25',e={1:(.001,.2,0,.2)})
+P(G,'Marimba Clay',[RS(.55,.85,0,exc=.2,q=.42),WF('sine',.6)],('lp24',3500,0,.08,.4),(.001,.2,0,.2,.15),(.001,1.3,0,.4,.7),fx='rs .5 rm .2')
+P(G,'Music Box',[RS(.4,.75,12,q=.62),KN(.08,6,.5,12)],('hp12',300,0,0,.2),None,(.001,3,0,1.5,.5),fx='rs .55 rm .28')
+P(G,'Temple Bowl',[RS(.8,.85,-12,exc=.6,spread=.56,q=.68),WF('sine',.4,0,4)],('lp24',5000,0,0,.3),None,(.02,9,.3,5,.4),'l1>vca:.12',{1:('sine',.9)},'rs .92 rm .45')
+P(G,'Ice Glocken',[KN(.16,9,.7,12),WF('sine',.7,12)],('hp12',500,0,0,.2),None,(.001,2.6,0,1.6,.6),'e1>o10:.2',e={1:(.001,.3,0,.2)},fx='dm .2 dt .42 rs .85 rm .4')
+P(G,'Repeating Gong',[RS(.65,.9,-12,rep=6,exc=.3,spread=.62,q=.66)],('lp24',6500,.1,0,.2),None,(.001,1,1,3,.4),'rnd>o10:.25',fx='rs .9 rm .4')
+P(G,'Tubular Hive',[KN(.24,2,.8,d2=.15,r2=5),KN(.18,3.5,.5)],('lp24',8000,0,0,.2),None,(.001,5,0,2.5,.6),'e1>o10:.2 vel>o10:.12',e={1:(.001,1,0,.8)},fx='rs .8 rm .35')
+
+# ---------------------------------------------------------------- Atmosphaeren
+A='Atmo'
+P(A,'Particle Cloud',[PT(.35,.92,n=8,len=.8,spread=.1,trav=.6,jit=.4),PT(.6,.63,12,n=8,len=.5,trav=.5,jit=.7)],('lp24',6000,.1,0,.3),None,(.9,1,.89,3),fx='dm .25 rs .9 rm .5')
+P(A,'Night Meadow',[WF('geiger',.3,0,warp=.35),PT(.7,.7,12,n=5,len=.7,jit=.8),WF('sine',.6,-12)],('lp24',4500,.1,0,.2),None,(1.5,2,.95,3.5),'l1>o20:.3 l2>cut1:.08',{1:('sine',.05),2:('sine',.07)},'dm .35 dt .7 df .6 rs .95 rm .5')
+P(A,'Wind Tunnel',[WF('pink',.7,warp=.7),WF('white',.35,12,warp=.9)],('bp24',900,.38,0,.3),None,(1.8,2,1,3),'l1>cut1:.14 l2>cut1:.08 l3>o1pan:.5',{1:('sine',.09),2:('sh',.35),3:('sine',.06)},'rs .92 rm .45')
+P(A,'Tectonic',[WF('saw',.75,-24,n=6,det=.6,spr=1),WT('fold',.4,.6,-24,uni=3)],('lpsat24',220,.3,0,.1),None,(2,2,1,4),'l1>cut1:.1 l2>o20:.35',{1:('sine',.05),2:('sine',.03)},'rs .97 rm .45')
+P(A,'Deep Sea Cells',[WT('peak',.3,.75,-12,uni=4,spr=1),WF('ping',.3,12,warp=.5)],('lp24',1100,.3,0,.2),None,(1.5,2,1,4),'l1>o10:.35 l2>cut1:.12',{1:('sine',.04),2:('sine',.11)},'dm .4 dt .8 df .6 rs .95 rm .5')
+P(A,'Radio Pollen',[WT('shard',.5,.6,12,noisy=.45),WF('geiger',.35,warp=.6)],('bp12',2200,.3,0,.2),None,(1,2,1,2.5),'l1>o10:.5 l2>cut1:.15 l3>dfa:.2',{1:('sh',.8),2:('sine',.13),3:('sine',.1)},'dm .35 dt .5 df .55 rs .85 rm .45',df=('ring',.5,.4))
+P(A,'Cathedral Dust',[WT('draw',.6,.65,uni=5,det=.35,spr=1),PT(.5,.7,12,n=8,len=.95,jit=.6)],('lp24',2800,.05,0,.2),None,(2.5,2,1,5),'l1>o10:.3 l2>o20:.3',{1:('sine',.03),2:('sine',.045)},'cho .2 rs 1 rm .6')
+P(A,'Swarm Arrival',[WF('saw',.75,-12,n=8,det=.85,spr=1),WF('saw',.55,0,n=8,det=.9,spr=1)],('bp24',600,.3,.2,.2),(4,4,.6,3),(2,2,1,3),'l1>pit:.12 l2>pit:.09 l3>cut1:.08',{1:('sh',3),2:('sine',.4),3:('sine',.1)},'rs .85 rm .4')
+P(A,'Aurora Lines',[WT('glass',.5,.7,12,spec=.6,uni=5,spr=1),WT('glass',.3,.65,0,trav=.62,uni=3,spr=1)],('lp24',5000,.25,0,.3),None,(1.8,2,1,4),'l1>cut1:.12 l2>o11:.15',{1:('sine',.07),2:('sine',.05)},'cho .4 dm .25 dt .75 df .55 rs .95 rm .52')
+P(A,'Space Between',[KN(.2,1.5,.7,-12,d2=.2,r2=.5,uni=3,spr=1),WF('sine',.6,-24)],('lp24',2200,.2,0,.2),None,(2,2,1,4),'l1>o10:.3 l2>o13:.3 l3>cut1:.08',{1:('sine',.06),2:('sine',.043),3:('tri',.09)},'cho .3 rs .95 rm .5')
+
+# ---------------------------------------------------------------- Bewegung (rhythmisch durch LFO und Schleifen)
+M='Motion'
+P(M,'Shard Sequence',[WT('shard',.1,.92,bend=.3),WT('fold',.2,.59,7)],('lp24',1400,.45,.22,.3),(.001,.2,.1,.2),(.005,.4,.45,.25),'l1>cut1:.45',{1:('sh',7)},'dt .28 dm .35 df .5 rm .2')
+P(M,'Sixteenth Gate',[WF('saw',.8,n=6,det=.4,spr=1),WF('sqr',.6,-12)],('lp24',2600,.2,0,.3),None,(.005,1,1,.3,.3),'l1>vca:-1 l2>cut1:.12',{1:('up',8),2:('sine',.25)},'dm .25 dt .375 df .4 rm .25')
+P(M,'Random Hive',[WF('sqr',.8,warp=.4),WF('saw',.6,12)],('lp24',900,.42,0,.4),None,(.003,1,1,.25,.3),'l1>cut1:.28 l2>o12:.25',{1:('sh',8),2:('sh',4)},'dm .3 dt .25 df .5 rm .2')
+P(M,'Pulsing Comb',[WF('saw',.8,n=4,det=.35,spr=.9)],('lp24',3500,.1,0,.3),None,(.01,1,1,.5,.3),'l1>dfa:.3 l2>vca:-.7',{1:('sh',4),2:('up',4)},'dm .25 dt .5 rs .7 rm .3',df=('comb-',.45,.8))
+P(M,'Wavetable Machine',[WT('sync',.1,.85,uni=2,det=.2),WT('pulse',.2,.6,-12)],('lp24',3000,.25,0,.3),None,(.003,1,1,.25,.3),'l1>o10:.7 l2>o20:.5 l2>cut1:.1',{1:('down',4),2:('sh',8)},'dm .25 dt .375 rm .18')
+P(M,'Step Vowels',[WT('vowel',.5,.9,uni=2,det=.2),WF('saw',.35,-12)],('lp24',4000,.1,0,.3),None,(.003,1,1,.25,.3),'l1>o10:.5 l2>vca:-.6',{1:('sh',5),2:('up',5)},'dm .28 dt .4 df .45 rm .2')
+P(M,'Loop Envelopes',[WF('tri',.8),WT('glass',.4,.6,12),KN(.2,2,.6,-12)],('lp24',1800,.2,0,.3),None,(.01,1,1,.6,.3),'e1>o1lvl:-.6 e2>o2lvl:.5 e3>o30:.4 e3>cut1:.15',{},'dm .25 dt .33 rs .75 rm .3',e={1:(.01,.9,0,.3),2:(.2,1.3,0,.3),3:(.01,1.9,0,.3)},env3_lp=1,env4_lp=1,env5_lp=1)
+P(M,'Gravel Engine',[WF('saw',.8,-12,n=3,det=.4),WF('geiger',.4,0,warp=.7)],('lpdirty24',500,.35,0,.2),None,(.005,1,1,.3,.2),'l1>cut1:.2 l2>dfa:.3',{1:('sqr',6),2:('sh',3)},'dm .15 rm .12',df=('bits',.45,.2))
+
+# ---------------------------------------------------------------- Brass und Synth
+Z='Synth'
+P(Z,'Brass Column',[WF('saw',.8,n=2,det=.25),WF('saw',.7,0,7,n=2,det=.25)],('lp24',450,.12,.3,.35),(.06,1,.5,.3,.1),(.02,1,.95,.3,.5),'at>cut1:.12',{},'cho .2 rs .6 rm .22')
+P(Z,'Soft Horns',[WF('saw',.85,-12,n=2,det=.2),WF('tri',.6)],('lp24',300,.08,.22,.4),(.12,1.2,.6,.3,.1),(.05,1,.95,.35,.5),'l6>pit:.045',{6:('sine',5,1)},'rs .7 rm .28')
+P(Z,'Stadium Stack',[WF('saw',.8,n=8,det=.45,spr=1),WF('saw',.7,-12,n=5,det=.4,spr=1),WF('saw',.5,12,n=5,det=.45,spr=1)],('lp24',8000,.1,.05,.2),(.001,1,.5,.5),(.004,1,.95,.5,.3),fx='dm .15 rs .7 rm .28')
+P(Z,'Octave Jump',[WF('sqr',.8,-12,warp=.4),WF('saw',.75,0,n=2,det=.3),WF('sqr',.5,12,warp=.3)],('lp24',1700,.25,.2,.3),(.001,.6,.3,.3,.08),(.003,1,.85,.25,.4),fx='cho .3 rm .18')
+P(Z,'Synth Brass Dirt',[WF('saw',.8,n=3,det=.3),WF('sqr',.6,-12)],('lpdirty24',600,.15,.24,.3),(.03,.8,.45,.3,.08),(.01,1,.95,.25,.2),fx='dm .1 rm .2')
+P(Z,'Hoover Nest',[WF('saw',.8,-12,n=4,det=.6,spr=.9),WF('sqr',.7,0,n=3,det=.55,warp=.3,spr=.9),WF('sqr',.6,-12,warp=.25)],('lp24',5000,.15,0,.2),None,(.005,1,1,.3,.2),'e1>pit:-.5 l1>o22:.2',{1:('sine',4)},'cho .5 rm .2',e={1:(.001,.35,0,.1)},glide=.06)
+P(Z,'Pulse Width Choir',[WF('sqr',.8,n=3,det=.25,warp=.35,spr=.9),WF('sqr',.65,12,warp=.6)],('lp24',2400,.12,.06,.3),(.05,1,.5,.4),(.03,1,.95,.5,.4),'l1>o12:.22 l2>o22:-.25',{1:('sine',.5),2:('sine',.7)},'cho .4 rm .25')
+P(Z,'Metal Chords',[WT('sync',.35,.8,uni=3,det=.3,spr=.9),KN(.2,3.5,.45)],('lp24',3200,.2,.15,.3),(.001,.6,.2,.3,.08),(.002,1.4,.6,.35,.4),'e1>o10:.3',e={1:(.001,.6,0,.3)},fx='dm .2 dt .36 rm .25')
+
+# ---------------------------------------------------------------- Drums und Effekte
+F='Drums & FX'
+P(F,'Mason Kick',[WF('sine',1,-24),WF('white',.25,0,warp=.5)],('lp24',300,0,.45,0),(.001,.12,0,.05),(.001,1.5,0,.2,.4),'e1>pit:.95',e={1:(.001,.35,0,.1)},fx='rm 0')
+P(F,'Clay Snare',[WF('white',.9,0,warp=.45),WF('tri',.9,-7)],('hp12',150,.1,0,0),None,(.001,.8,0,.25,.5),'e1>o2p:.35',e={1:(.001,.15,0,.1)},fx='rs .3 rm .14')
+P(F,'Closed Wing',[WF('white',.8,0,warp=.5),KN(.6,11,.5,24,fb=.8)],('hp24',6500,.25,0,0),None,(.001,.3,0,.08,.5),fx='rm .03',df=('gain',.8,0))
+P(F,'Open Wing',[WF('white',.8,0,warp=.5),KN(.6,11,.5,24,fb=.8)],('hp24',5500,.25,0,0),None,(.001,1.8,0,.5,.5),fx='rm .06',df=('gain',.75,0))
+P(F,'Resonant Tom',[RS(.7,1,-12,exc=.1,spread=.42,q=.45),WF('sine',.9,-12)],('lp24',2500,0,.1,.3),(.001,.4,0,.1),(.001,2,0,.4,.6),'e1>pit:.4',e={1:(.001,.4,0,.1)},fx='rs .4 rm .14')
+P(F,'Zap',[WF('saw',.8,sync=3)],('lp24',800,.4,.4,.3),(.001,.4,0,.1),(.001,.9,0,.2,.3),'e1>pit:.98 e1>o14:.5',e={1:(.001,.5,0,.1)},fx='dm .2 dt .18 rm .15')
+P(F,'Riser',[WF('saw',.8,n=8,det=.7,spr=1),WF('white',.7,warp=.5)],('bp24',900,.3,0,0),None,(5,1,1,.6,0),'l2>cut1:.27 l2>pit:.7 l1>vca:.3',{1:('tri',7),2:('up',.125)},'dm .2 rs .85 rm .35')
+P(F,'Falling Comb',[WF('white',.7,warp=.5),WF('saw',.4,-12)],('lp24',9000,.1,0,0),None,(.01,5,0,2,.2),'e1>dfa:.7 whl>cut1:-.3',fx='dm .25 rs .85 rm .4',df=('comb+',.15,.92),e={1:(.001,5,0,2)})
+
+assert len({n for _,n,_ in ALL})==len(ALL)
+if __name__=='__main__':
+    tr={}
+    f=os.path.join(H,'pegel.txt')
+    if os.path.exists(f): tr={l.rsplit(' ',1)[0]:float(l.rsplit(' ',1)[1]) for l in open(f,encoding='utf8')}
+    num=lambda x: ('%.4f'%x).rstrip('0').rstrip('.') if abs(x)<100 else '%g'%x
+    out=['// Erzeugt von Tests/klaenge.py, bitte dort aendern.','// Was nicht genannt ist, steht auf dem Standardwert (Klangregler m0-m4: Standard der gewaehlten Synthese).',
+         '#pragma once','#include <cstdlib>','#include <string>','#include <utility>','#include <vector>','','struct Preset { std::string cat, name; std::vector<std::pair<std::string, float>> v; };','',
+         'inline const std::vector<Preset>& presets()','{','    static const std::vector<Preset> all = []','    {','        static const char* const T[][3] = {','            { "Init", "Init", "" },']
+    for c,n,v in ALL:
+        v=dict(v); v['plvl']=tr.get(n,0); out.append('            { "%s", "%s", "%s" },'%(c,n,' '.join(f'{k} {num(z)}' for k,z in v.items())))
+    out+=['        };','        std::vector<Preset> p;','        for (auto& t : T)','        {','            Preset q { t[0], t[1], {} }; const std::string s = t[2]; size_t i = 0;',
+          "            while (i < s.size()) { const size_t a = s.find (' ', i); size_t b = s.find (' ', a + 1); if (b == std::string::npos) b = s.size(); q.v.push_back ({ s.substr (i, a - i), num (s.substr (a + 1, b - a - 1)) }); i = b + 1; }",
+          '            p.push_back (std::move (q));','        }','        return p;','    }();','    return all;','}','']
+    src='\n'.join(out).replace("inline const std::vector<Preset>& presets()","// eigene Umwandlung, weil atof in einem Host mit deutschem Zahlenformat am Punkt abbricht\ninline float num (const std::string& s)\n{\n    double v = 0, f = 1; bool neg = false, frac = false;\n    for (char c : s) { if (c == '-') neg = true; else if (c == '.') frac = true; else if (c >= '0' && c <= '9') { v = v * 10 + (c - '0'); if (frac) f *= 10; } }\n    return (float) ((neg ? -v : v) / f);\n}\n\ninline const std::vector<Preset>& presets()",1).replace('#include <cstdlib>\n','')
+    open(os.path.join(H,'../Source/Presets.h'),'w',encoding='utf8').write(src)
+    from collections import Counter; print(len(ALL)+1,dict(Counter(c for c,_,_ in ALL)))

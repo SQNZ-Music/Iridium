@@ -76,19 +76,59 @@ void OsmiaProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& mid)
     voices = engine.activeVoices();
 }
 
+// Alles ausser Master setzen; was fehlt, geht auf die Grundstellung
+void OsmiaProcessor::apply (const std::map<String, float>& v)
+{
+    for (auto& d : osmia::defs())
+    {
+        if (d.id == "vol") continue;
+        auto* p = state.getParameter (d.id); const auto it = v.find (d.id); const float x = p->convertTo0to1 (it == v.end() ? d.def : it->second);
+        if (std::abs (x - p->getValue()) < 1e-7f) continue;
+        p->beginChangeGesture(); p->setValueNotifyingHost (x); p->endChangeGesture();
+    }
+}
+
 void OsmiaProcessor::loadPreset (int index)
 {
     if (! isPositiveAndBelow (index, (int) presets().size())) return;
-    state.state.setProperty ("preset", String (presets()[(size_t) index].name), nullptr);
-    std::map<std::string, float> v; for (auto& [k, x] : presets()[(size_t) index].v) v[k] = x;
-    for (auto& d : osmia::defs())
+    const auto& q = presets()[(size_t) index]; std::map<String, float> v; for (auto& [k, x] : q.v) v[k] = x;
+    for (int o = 1; o <= osmia::kOscs; ++o)                  // Klangregler: Standard der gewaehlten Synthese
     {
-        if (d.id == "vol" || d.id == "root") continue;      // Lautstaerke und Sample-Grundton bleiben
-        auto* p = state.getParameter (d.id); const auto it = v.find (d.id); float def = d.def;
-        if (d.id.rfind ("osc", 0) == 0 && d.id.size() == 7 && d.id[5] == 'm') { const auto m = v.find (d.id.substr (0, 5) + "mode"); def = osmia::macroDefault (m == v.end() ? 0 : (int) m->second, d.id[6] - '0'); }
-        if (d.id.rfind ("osc", 0) == 0 && d.id.size() == 9 && d.id.substr (5) == "warp") { const auto m = v.find (d.id.substr (0, 5) + "mode"); def = osmia::jitterDefault (m == v.end() ? 0 : (int) m->second); }
-        p->beginChangeGesture(); p->setValueNotifyingHost (p->convertTo0to1 (it == v.end() ? def : it->second)); p->endChangeGesture();
+        const auto s = "osc" + String (o) + "_"; const auto m = v.find (s + "mode"); const int mode = m == v.end() ? 0 : (int) m->second;
+        for (int j = 0; j < osmia::kMacros; ++j) v.insert ({ s + "m" + String (j), osmia::macroDefault (mode, j) });
+        v.insert ({ s + "warp", osmia::jitterDefault (mode) });
     }
+    if (sample != osmia::builtInSample()) setSample (osmia::builtInSample());
+    apply (v); state.state.setProperty ("preset", String (q.name), nullptr); state.state.setProperty ("user", false, nullptr);
+}
+
+File OsmiaProcessor::presetFolder()
+{
+   #if JUCE_MAC
+    return File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Library/Audio/Presets/Osmia");
+   #else
+    return File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("Osmia/Presets");
+   #endif
+}
+File OsmiaProcessor::userFile (const String& name) { return presetFolder().getChildFile (File::createLegalFileName (name.trim()) + ".osmia"); }
+
+bool OsmiaProcessor::saveUser (const String& name, const String& category)
+{
+    const auto n = name.trim(); const auto f = userFile (n);
+    if (n.isEmpty() || f.getFileNameWithoutExtension().isEmpty() || ! presetFolder().createDirectory()) return false;
+    XmlElement x ("OSMIA_PRESET"); x.setAttribute ("version", 1); x.setAttribute ("name", n); x.setAttribute ("category", category);
+    for (auto& d : osmia::defs()) if (d.id != "vol") { auto* e = x.createNewChildElement ("P"); e->setAttribute ("id", String (d.id)); e->setAttribute ("v", (double) state.getRawParameterValue (d.id)->load()); }
+    if (const auto s = sampleTree(); s.isValid()) x.addChildElement (s.createXml().release());
+    if (! x.writeTo (f)) return false;                       // schreibt erst in eine Nebendatei und tauscht dann
+    state.state.setProperty ("preset", n, nullptr); state.state.setProperty ("user", true, nullptr); return true;
+}
+
+bool OsmiaProcessor::loadUser (const File& f)
+{
+    const auto x = parseXML (f); if (x == nullptr || ! x->hasTagName ("OSMIA_PRESET")) return false;
+    std::map<String, float> v; for (auto* e : x->getChildWithTagNameIterator ("P")) { const float z = (float) e->getDoubleAttribute ("v"); if (std::isfinite (z)) v[e->getStringAttribute ("id")] = z; }
+    readSample (x->getChildByName ("SAMPLE") ? ValueTree::fromXml (*x->getChildByName ("SAMPLE")) : ValueTree()); apply (v);
+    state.state.setProperty ("preset", x->getStringAttribute ("name", f.getFileNameWithoutExtension()), nullptr); state.state.setProperty ("user", true, nullptr); return true;
 }
 
 void OsmiaProcessor::setSample (std::shared_ptr<const osmia::Sample> s)
@@ -111,17 +151,30 @@ bool OsmiaProcessor::loadSample (const File& f)
     setSample (s); return true;
 }
 
+ValueTree OsmiaProcessor::sampleTree() const                 // eigenes Sample als 16 Bit, sonst leer
+{
+    if (sample == osmia::builtInSample()) return {};
+    MemoryBlock mb (sample->data.size() * 2); auto* d = static_cast<int16*> (mb.getData());
+    for (size_t i = 0; i < sample->data.size(); ++i) d[i] = (int16) roundToInt (jlimit (-1.0f, 1.0f, sample->data[i]) * 32767.0f);
+    ValueTree s ("SAMPLE"); s.setProperty ("name", String (sample->name), nullptr); s.setProperty ("rate", sample->rate, nullptr); s.setProperty ("data", var (mb), nullptr);
+    return s;
+}
+
+void OsmiaProcessor::readSample (const ValueTree& c)
+{
+    MemoryBlock own; const auto data = c["data"]; auto* mb = data.getBinaryData();
+    if (mb == nullptr && data.isString() && own.fromBase64Encoding (data.toString())) mb = &own;      // aus XML kommt Text zurueck
+    if (mb == nullptr || mb->getSize() < 128) { setSample (osmia::builtInSample()); return; }
+    auto s = std::make_shared<osmia::Sample>(); s->name = c["name"].toString().toStdString(); s->rate = jlimit (1000.0, 768000.0, (double) c["rate"]);
+    s->data.resize (mb->getSize() / 2); auto* d = static_cast<const int16*> (mb->getData());
+    for (size_t i = 0; i < s->data.size(); ++i) s->data[i] = (float) d[i] / 32767.0f;
+    setSample (s);
+}
+
 void OsmiaProcessor::getStateInformation (MemoryBlock& out)
 {
-    auto t = state.copyState();
-    t.removeChild (t.getChildWithName ("SAMPLE"), nullptr);
-    if (sample != osmia::builtInSample())                    // Sample als 16 Bit im Projekt mitspeichern
-    {
-        MemoryBlock mb (sample->data.size() * 2); auto* d = static_cast<int16*> (mb.getData());
-        for (size_t i = 0; i < sample->data.size(); ++i) d[i] = (int16) roundToInt (jlimit (-1.0f, 1.0f, sample->data[i]) * 32767.0f);
-        ValueTree s ("SAMPLE"); s.setProperty ("name", String (sample->name), nullptr); s.setProperty ("rate", sample->rate, nullptr); s.setProperty ("data", var (mb), nullptr);
-        t.appendChild (s, nullptr);
-    }
+    auto t = state.copyState(); t.removeChild (t.getChildWithName ("SAMPLE"), nullptr);
+    if (const auto s = sampleTree(); s.isValid()) t.appendChild (s, nullptr);
     MemoryOutputStream os (out, false); t.writeToStream (os);
 }
 
@@ -129,16 +182,7 @@ void OsmiaProcessor::setStateInformation (const void* data, int size)
 {
     auto t = ValueTree::readFromData (data, (size_t) size);
     if (! t.hasType (state.state.getType())) return;
-    auto c = t.getChildWithName ("SAMPLE");
-    if (auto* mb = c.getProperty ("data").getBinaryData(); mb != nullptr && mb->getSize() >= 128)
-    {
-        auto s = std::make_shared<osmia::Sample>(); s->name = c["name"].toString().toStdString(); s->rate = jmax (1000.0, (double) c["rate"]);
-        s->data.resize (mb->getSize() / 2); auto* d = static_cast<const int16*> (mb->getData());
-        for (size_t i = 0; i < s->data.size(); ++i) s->data[i] = (float) d[i] / 32767.0f;
-        setSample (s);
-    }
-    else setSample (osmia::builtInSample());
-    t.removeChild (c, nullptr);
+    const auto c = t.getChildWithName ("SAMPLE"); readSample (c); t.removeChild (c, nullptr);
     state.replaceState (t);
 }
 

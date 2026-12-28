@@ -31,7 +31,7 @@ enum P
     pLfo0 = pEnv0 + kEnvs * kEnvP,            // Reihenfolge wie LfoP
     pSlot0 = pLfo0 + kLfos * kLfoP,               // je Slot: Quelle, Ziel, Staerke
     pVoice = pSlot0 + kSlots * 3, pGlide, pBend, pPitchVar, pRoot,
-    pChorus, pDlyTime, pDlyFb, pDlyMix, pRevSize, pRevMix, pMaster,
+    pChorus, pDlyTime, pDlyFb, pDlyMix, pRevSize, pRevMix, pMaster, pPatch,
     kParams
 };
 inline int osc (int o, int p) { return o * kOscP + p; }
@@ -147,7 +147,7 @@ if (e == 0) { f (s + "v", n + " Velocity", 0, 1, 0);  f (s + "m", n + " Amount",
         f ("cho", "Chorus", 0, 1, 0);
         f ("dt", "Delay Time", 0.02f, 1.5f, 0.38f, 0.4f, "s");  f ("df", "Delay Feedback", 0, 0.95f, 0.35f);  f ("dm", "Delay Mix", 0, 1, 0);
         f ("rs", "Reverb Size", 0, 1, 0.6f);  f ("rm", "Reverb Mix", 0, 1, 0.15f);
-        f ("vol", "Master Volume", -40, 6, -6, 0, "dB");
+        f ("vol", "Master Volume", -40, 6, -6, 0, "dB");  f ("plvl", "Preset Level", -24, 24, 0, 0, "dB");      // Master gehoert dem Spieler, Preset Level dem Klang
         return d;
     }();
     return all;
@@ -729,7 +729,7 @@ private:
         newest = 0; for (auto& x : v) if (x.active()) newest = std::max (newest, x.age);
         live.on = newest != 0;
         for (size_t i = 0; i < v.size(); ++i) { if (v[i].active()) voice (v[i], L, R); live.voice[i].store (v[i].active() ? v[i].e[0].v : 0, std::memory_order_relaxed); }
-        const float vol = std::pow (10.0f, p[pMaster] / 20), ch = p[pChorus], dm = p[pDlyMix], fb = p[pDlyFb], rm = p[pRevMix], rg = 0.7f + 0.285f * p[pRevSize];
+        const float vol = std::pow (10.0f, (p[pMaster] + p[pPatch]) / 20), ch = p[pChorus], dm = p[pDlyMix], fb = p[pDlyFb], rm = p[pRevMix], rg = 0.7f + 0.285f * p[pRevSize];
         for (int i = 0; i < kBlock; ++i)
         {
             float l = L[i], r = R[i];
@@ -744,7 +744,7 @@ private:
             l = l * (1 - 0.4f * rm) + rm * (o[0] + o[2] - o[4] + o[6]); r = r * (1 - 0.4f * rm) + rm * (o[1] - o[3] + o[5] + o[7]);
             master += (vol - master) * 0.002f;
             auto lim = [] (float z) { const float q = std::abs (z); return q < 0.8f ? z : std::copysign (0.8f + 0.2f * std::tanh ((q - 0.8f) * 5), z); };
-            ol[i] = lim (l * master * 0.8f); or_[i] = lim (r * master * 0.8f);
+            ol[i] = lim (l * master * 0.38f); or_[i] = lim (r * master * 0.38f);
             const auto h = live.head.load (std::memory_order_relaxed); live.scope[h & 4095].store (0.5f * (ol[i] + or_[i]), std::memory_order_relaxed); live.head.store (h + 1, std::memory_order_release);
             pk[0] = std::max (pk[0] * 0.99985f, std::abs (ol[i])); pk[1] = std::max (pk[1] * 0.99985f, std::abs (or_[i]));
         }
