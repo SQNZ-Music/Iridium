@@ -114,6 +114,23 @@ Je Abschnitt 36 kurze Töne: sechs Stellungen des Modulationsrads mal sechs Velo
 
 Osmia 0.9 trifft die Filtermodelle, Ring Mod und die Kammfilter meist auf 0,2 dB, solange die Resonanz nicht ganz aufgedreht ist. PNP, Tube und Diode liegen meist unter 1 dB. PickUp, Crunch und Cuff sind bei hohem Amount nur ähnlich. Ungenau: volle Resonanz (bis 5 dB, Largo oberhalb 9 kHz mehr), Cutoff unter 100 Hz, Comb + ganz oben mit voller Rückkopplung. Nicht gemessen: Modelle mit 12 dB, Hoch- und Bandpass, die Filtertypen im Digital Former. Nachrechnen: `Skripte/mess5.cpp` und `Skripte/cmp5.py`.
 
+### Messung 6 und 7: Timbre-Seite und Effekte (vorbereitet, noch nicht aufgenommen)
+
+Messung 6 ruft Set 6, Platz 1 bis 10 auf, Messung 7 die Plätze 11 bis 20. Gesteuert wird mit Modulationsrad, Velocity und Aftertouch. In 6-01 bis 6-09 liegen je drei Varianten auf den drei Oszillatoren, Rad und Velocity wählen aus, Aftertouch fährt den Regler. Alle Schritte stehen in `Skripte/mess67.json` (Abschnitt, Sekunde, Dauer, Note, Rad, Velocity, Aftertouch).
+
+| Messung 6 | Messung 7 |
+|---|---|
+| 1 Timbre Mode Sin Mod, Saw-Square, Sin-Saw | 1 EQ A |
+| 2 Modulo, Skew 0 und 0,5 | 2 EQ B |
+| 3 Skew 0,75 und 1, F0 Boost 0 | 3 Delay, Zeiten |
+| 4 F0 Boost 0,5 und 1, HiCut 0 | 4 Delay, Feedback und Filter |
+| 5 HiCut 0,3 · 0,6 · 1 | 5 Reverb, Time und Color |
+| 6 Spread untere Hälfte, Stiffness, Exciter | 6 Phaser A |
+| 7 Q Curve 0 · 0,66 · 1 | 7 Phaser B |
+| 8 Wavetable Brilliance | 8 Flanger |
+| 9 Wavetable FX Drive, Reduce, Truncate | 9 Chorus |
+| 10 Drive-Effekt | 10 Kompressor, Tremolo |
+
 ## Nicht gemessen: Timbre-Seite der Oszillatoren (0.10)
 
 Alle Messungen liefen mit den Grundstellungen des Geräts (Brilliance 0, Keytrack 100 %, Skew 0,25, Q Curve 0,32, HiCut 0,10, F0 Boost 0,15, Timbre Mode Peak Mod). Dort bleibt Osmia bei den gemessenen Kurven. Was diese Regler abseits der Grundstellung tun, folgt der Beschreibung im Handbuch, die Stärke ist geschätzt.
