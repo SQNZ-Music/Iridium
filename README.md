@@ -9,7 +9,7 @@ Software-Synthesizer als VST3, AU und eigenständige App. Aufbau und Verhalten o
 Voraussetzung: macOS 11 oder neuer und Apples Kommandozeilen-Werkzeuge (`xcode-select --install`). Terminal öffnen und einfügen:
 
 ```
-cd ~ && git clone --recursive https://github.com/SQNZ-Music/Iridium.git && cd Iridium && make plugin-mac && bash installer/macos.sh "$(cat VERSION)" bin ~/Desktop/Osmia-macOS.pkg
+cd ~ && git clone --recursive https://github.com/SQNZ-Music/Osmia.git && cd Osmia && make plugin-mac && bash installer/macos.sh "$(cat VERSION)" bin ~/Desktop/Osmia-macOS.pkg
 ```
 
 Danach liegt `Osmia-macOS.pkg` auf dem Schreibtisch. Er installiert VST3, Audio Unit und die App, für Intel und Apple Silicon.
@@ -17,7 +17,7 @@ Danach liegt `Osmia-macOS.pkg` auf dem Schreibtisch. Er installiert VST3, Audio 
 Neue Version holen:
 
 ```
-cd ~/Iridium && git pull && git submodule update --init && make plugin-mac && bash installer/macos.sh "$(cat VERSION)" bin ~/Desktop/Osmia-macOS.pkg
+cd ~/Osmia && git pull && git submodule update --init && make plugin-mac && bash installer/macos.sh "$(cat VERSION)" bin ~/Desktop/Osmia-macOS.pkg
 ```
 
 ## Was drin ist
