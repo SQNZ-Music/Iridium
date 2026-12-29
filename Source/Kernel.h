@@ -1,6 +1,6 @@
 #pragma once
 // Kernel-Oszillator: sechs frei verschaltbare Kernels je Oszillator. Wird von Engine.h eingebunden (braucht Tables, Rng, Names).
-// Gemessen am Iridium (Messung 4): Phase FM hat den Hub 4 pi * Pegel, True FM 88,2 kHz * Pegel, Ring und AM sind Produkte ohne Zusatzfaktor.
+// Gemessen am Geraet (Messung 4): Phase FM hat den Hub 4 pi * Pegel, True FM 88,2 kHz * Pegel, Ring und AM sind Produkte ohne Zusatzfaktor.
 // Level Scale: Linear, Quad = vierte Potenz, dB = 72 dB Umfang. Zeiten: 10 s * x^2, Attack gekruemmt, der Rest linear.
 namespace osmia
 {

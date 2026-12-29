@@ -16,7 +16,7 @@ namespace osmia
 {
 constexpr float kPi = 3.14159265358979f, kTwoPi = 2.0f * kPi;
 constexpr int kVoices = 16, kOscs = 3, kUni = 8, kBlock = 16, kSlots = 40, kEnvs = 6, kLfos = 6, kMacros = 5;
-// Am Iridium gemessen: Cutoff = 8,1758 Hz * 2^(11,25 x), nach oben bei 17,95 kHz begrenzt
+// Am Geraet gemessen: Cutoff = 8,1758 Hz * 2^(11,25 x), nach oben bei 17,95 kHz begrenzt
 constexpr float kCutMin = 8.1758f, kCutSpan = 11.25f, kCutMax = 17950.0f;
 
 //==============================================================================
@@ -829,7 +829,7 @@ struct DigiFormer
     }
 };
 
-// Link-Modi, am Iridium gemessen: beide Filter liegen parallel und werden ungewichtet summiert.
+// Link-Modi, am Geraet gemessen: beide Filter liegen parallel und werden ungewichtet summiert.
 // x ist die Cutoff-Stellung 0..1. In den automatischen Modi folgt Filter 2 der Regel und uebernimmt Resonance 1, sein Typ bleibt Type 2.
 struct LinkState { float cut[2], res[2]; bool second; };
 inline LinkState linkFilters (int link, float c1, float c2, float r1, float r2)     // c in log2(Hz)

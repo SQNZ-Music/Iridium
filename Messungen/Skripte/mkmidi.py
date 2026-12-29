@@ -23,11 +23,11 @@ t0=mido.MidiTrack(); t0.append(X('track_name',name='Marker')); t0.append(X('set_
 last=0
 for s,n in enumerate(names): t0.append(X('marker',text=n,time=20*s*BAR-last)); last=20*s*BAR
 t0.append(X('end_of_track',time=200*BAR-last)); f.tracks.append(t0)
-t=mido.MidiTrack(); t.append(X('track_name',name='Iridium Messung')); last=0
+t=mido.MidiTrack(); t.append(X('track_name',name='Messung')); last=0
 for a,_,m in sorted(ev,key=lambda e:(e[0],e[1])): t.append(m.copy(time=a-last)); last=a
-t.append(X('end_of_track',time=200*BAR-last)); f.tracks.append(t); f.save('Iridium-Messung-1.mid')
+t.append(X('end_of_track',time=200*BAR-last)); f.tracks.append(t); f.save('Messung-1.mid')
 # Kontrolle
-g=mido.MidiFile('Iridium-Messung-1.mid'); print('Dauer s',g.length); on={}; now=0; c=[0]*10; w=[0]*10; bad=0
+g=mido.MidiFile('Messung-1.mid'); print('Dauer s',g.length); on={}; now=0; c=[0]*10; w=[0]*10; bad=0
 for m in g.tracks[1]:
     now+=m.time; k=min(9,now//(20*BAR))
     if m.type=='note_on': c[k]+=1; bad+=m.note in on; on[m.note]=1

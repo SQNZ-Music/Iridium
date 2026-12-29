@@ -16,10 +16,10 @@ def mod(idx,dst,amt): return [('MatrixOnOff1',1,'Active'),('MatrixSrc1',14,'Whee
 W=(1,'Waveform'); R=(3,'Resonator')
 P={ 'Mess 1 Toene':[(n,1.0 if n=='AmpVeloAmount' else v,h) for n,v,h in base(*W)]+byp, 'Mess 2 Filter':base(*W)+filt(0)+mod(99,'Filter1 Cutoff',-1), 'Mess 3-7 Resonanz Link':base(*W)+filt(.75)+mod(99,'Filter1 Cutoff',-1),
     'Mess 8 Huellkurve':base(*W,a=env(1),d=env(2),s=.5,r=env(2))+byp, 'Mess 9 Warp':base(*W)+byp+mod(0,'WF1 Warp',1), 'Mess 10 Resonator':base(*R)+byp+mod(0,'RS1 Timbre',1) }
-for n,p in P.items(): open(f'Iridium-Messpresets/{n}.qpat','wb').write(patch(n,p))
+for n,p in P.items(): open(f'Messpresets/{n}.qpat','wb').write(patch(n,p))
 # Gegenprobe: einlesen wie im Format beschrieben
 import glob
-for f in sorted(glob.glob('Iridium-Messpresets/*')):
+for f in sorted(glob.glob('Messpresets/*')):
     b=open(f,'rb').read(); n=struct.unpack_from('<H',b,232)[0]; assert len(b)==512+68*n
     d={b[512+68*i+4:512+68*i+36].rstrip(b'\0').decode():(round(struct.unpack_from('<f',b,512+68*i)[0],4),b[512+68*i+36:512+68*i+68].rstrip(b'\0').decode()) for i in range(n)}
     print(f.split('/')[-1],len(b),'v',struct.unpack_from('<I',b,4)[0],'inst',b[436],{k:d[k] for k in('Osc1Type','FilterState','MatrixDst1','MatrixAmount1','AmpEnvAttack') if k in d})

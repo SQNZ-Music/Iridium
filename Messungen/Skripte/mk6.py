@@ -61,7 +61,7 @@ sev=[('EQ A',fx(SAW,.35,[(7,'EQ')],eq(dict(EqLowFreq=.3,EqLowGain=.85,EqMidFreq=
 Q=480;BAR=4*Q; LEAD=1/8   # Regler stehen 250 ms vor der Note
 plan={}
 def build(no,L,prog):
-    D=f'Iridium-Messpresets-{no}'; shutil.rmtree(D,ignore_errors=True); os.mkdir(D); ev=[]; add=lambda b,o,m: ev.append((round(b*BAR),o,m)); plan[no]=[]
+    D=f'Messpresets-{no}'; shutil.rmtree(D,ignore_errors=True); os.mkdir(D); ev=[]; add=lambda b,o,m: ev.append((round(b*BAR),o,m)); plan[no]=[]
     for s,(n,p,st) in enumerate(L):
         nm=f'M{no}-{s+1:02d} {n}'; assert len(nm)<32 and all(len(x[0])<32 and len(x[2])<32 and (0<=x[1]<=127) for x in p); b=patch(nm,p); assert len(b)==512+68*len(p); open(f'{D}/{nm}.qpat','wb').write(b)
         o=20*s; end=0
@@ -73,9 +73,9 @@ def build(no,L,prog):
         assert end<=17.985,(n,end); add(o+17.99,1,M('control_change',control=1,value=0)); add(o+17.99,1,M('aftertouch',value=0))
     f=mido.MidiFile(type=1,ticks_per_beat=Q); t=mido.MidiTrack([X('track_name',name='Marker'),X('set_tempo',tempo=500000),X('time_signature',numerator=4,denominator=4)]); l=0
     for s,x in enumerate(L): t.append(X('marker',text=f'{s+1} {x[0]}',time=20*s*BAR-l)); l=20*s*BAR
-    f.tracks.append(t); t=mido.MidiTrack([X('track_name',name=f'Iridium Messung {no}')]); l=0
+    f.tracks.append(t); t=mido.MidiTrack([X('track_name',name=f'Messung {no}')]); l=0
     for a,_,m in sorted(ev,key=lambda e:(e[0],e[1])): t.append(m.copy(time=a-l)); l=a
-    t.append(X('end_of_track',time=200*BAR-l)); f.tracks.append(t); fn=f'Iridium-Messung-{no}.mid'; f.save(fn)
+    t.append(X('end_of_track',time=200*BAR-l)); f.tracks.append(t); fn=f'Messung-{no}.mid'; f.save(fn)
     on=set();now=0;c=0;g=mido.MidiFile(fn)
     for m in g.tracks[1]:
         now+=m.time

@@ -1,6 +1,6 @@
 # Osmia 0.15
 
-Software-Synthesizer als VST3, AU und eigenständige App. Aufbau und Verhalten orientieren sich . Die Kennlinien stammen aus eigenen Messungen am Gerät, Code, Wavetables, Presets und Gestaltung sind selbst gemacht.
+Software-Synthesizer als VST3, AU und eigenständige App. Aufbau und Verhalten orientieren sich an moderner Wavetable-Hardware. Die Kennlinien stammen aus eigenen Messungen am Gerät, Code, Wavetables, Presets und Gestaltung sind selbst gemacht.
 
 ![Oberfläche](Bilder/wavetable.png)
 
@@ -48,7 +48,7 @@ Noch offen: Pads und XY-Feld, gemeinsamer Vorrat von 16 Stimmen, MIDI-Ausgabe vo
 - `Source/`: Klangerzeugung (`Engine.h`, ohne JUCE), Plugin, Oberfläche, Presets
 - `installer/`: Mac-Installer
 - `Tests/`: Testprogramm, nur mit `-DOSMIA_TESTS=ON`
-- `Messungen/`: MIDI-Dateien, Mess-Presets für den Iridium, Skripte und die [Messergebnisse](Messungen/MESSWERTE.md)
+- `Messungen/`: MIDI-Dateien, Mess-Presets für das Gerät, Skripte und die [Messergebnisse](Messungen/MESSWERTE.md)
 
 ## Hinweise
 

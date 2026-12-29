@@ -1,4 +1,4 @@
-# Messergebnisse Iridium Desktop
+# Messergebnisse
 
 Aufgenommen mit 48 kHz und 24 Bit, ausgewertet über die einzelnen Obertöne.
 
@@ -34,7 +34,7 @@ Aufgenommen mit 48 kHz und 24 Bit, ausgewertet über die einzelnen Obertöne.
 ![Filter und Hüllkurve](../Bilder/vergleich-filter.png)
 ![Wellenformen](../Bilder/vergleich-wellenformen.png)
 
-Beide Bilder zeigen den Iridium breit und hell, Osmia dünn.
+Beide Bilder zeigen das Gerät breit und hell, Osmia dünn.
 
 ## Ablauf
 
