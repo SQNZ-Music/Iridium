@@ -1,4 +1,4 @@
-# Osmia 0.14
+# Osmia 0.15
 
 Software-Synthesizer als VST3, AU und eigenständige App. Aufbau und Verhalten orientieren sich am Waldorf Iridium. Die Kennlinien stammen aus eigenen Messungen am Gerät, Code, Wavetables, Presets und Gestaltung sind selbst gemacht.
 
@@ -30,15 +30,18 @@ cd ~/Iridium && git pull && git submodule update --init && make plugin-mac && ba
 - Arpeggiator mit 16 Rhythmen und eigenem Muster, LFOs, Delay und Tremolo im Songtempo
 - Step-Sequencer mit 64 Schritten, 16 Tonleitern, Aufnahme und acht Parameterspuren
 - Komplex-Modulator mit zwei gezeichneten Kurven, auch als freie Hüllkurve
-- 16 Stimmen, 196 Klänge in 11 Gruppen und 8 Doppelklänge, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples und Wavetables je Oszillator
+- Unisono mit bis zu 8 Stimmen je Note (Verstimmung, Breite, versetzter Einsatz, auch als Ziel und Quelle in der Matrix), Glide bei jeder Note oder nur bei Legato
+- 16 Stimmen, 417 Klänge in 11 Gruppen und 16 Doppelklänge, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples und Wavetables je Oszillator
 
 Kernel-Oszillator mit sechs frei verschaltbaren Kernels, eigenen Hüllkurven, 5 Modulationsarten, 12 Vorlagen und fünf Makros.
 
 Timbre-Seite je Oszillator: Brilliance, Keytrack, Phase, FX-Typ, Travel- und Wiedergabe-Modi bei Wavetable, Timbre- und Spread-Modi, Skew, Q Curve, HiCut, F0 Boost, Attack und Acceleration beim Resonator, Sample-, Pitch- und Travel-Modi, Gate, Attack und Decay bei Particle. Waveform hat Semitone 1 bis 4 und Phase direkt auf der Klangseite.
 
-Eigenes Material: Mit „Wavetable laden“ und „Samples laden“ oben rechts, oder Dateien ins Fenster ziehen. Wavetables mit 256 bis 2048 Werten je Welle werden erkannt (bis 128 Wellen), einzelne Wellen zum Sinus geblendet, andere Aufnahmen in 64 Wellen zerlegt. Bis zu 64 Samples je Oszillator verteilen sich nach Notennamen, Dateiangabe oder gemessener Tonhöhe auf die Tastatur (je höchstens 20 s, zusammen 240 s, mono). Alles wird in Klang und Projekt mitgespeichert.
+Eigenes Material: Mit „Wavetable laden“ und „Samples laden“ oben rechts, oder Dateien ins Fenster ziehen. Wavetables mit 256 bis 2048 Werten je Welle werden erkannt (bis 128 Wellen), einzelne Wellen zum Sinus geblendet, andere Aufnahmen in 64 Wellen zerlegt. Bis zu 64 Samples je Oszillator verteilen sich nach Notennamen, Dateiangabe oder gemessener Tonhöhe auf die Tastatur (je höchstens 20 s, zusammen 240 s). Stereo-Samples bleiben stereo und zählen für den Speicher doppelt. Alles wird in Klang und Projekt mitgespeichert.
 
-Noch offen: Pads und XY-Feld, Unisono je Stimme, gemeinsamer Vorrat von 16 Stimmen, MIDI-Ausgabe von Arpeggiator und Sequencer, Stereo-Samples. Ein Live-Eingang ist nicht vorgesehen.
+„Wavetable laden“ und dann „Text sprechen“ macht aus einem Wort oder kurzen Satz eine sprechende Wavetable, deutsch oder englisch. Die Stimme klingt bewusst nach früher Sprachsynthese und ist komplett eigener Code.
+
+Noch offen: Pads und XY-Feld, gemeinsamer Vorrat von 16 Stimmen, MIDI-Ausgabe von Arpeggiator und Sequencer. Ein Live-Eingang ist nicht vorgesehen.
 
 ## Ordner
 

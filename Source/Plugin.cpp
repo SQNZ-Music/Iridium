@@ -71,6 +71,7 @@ void OsmiaProcessor::midi (const MidiMessage& m)
     else if (m.isChannelPressure()) engine.touch = (float) m.getChannelPressureValue() / 127.0f;
     else if (m.isAftertouch()) engine.touch = (float) m.getAfterTouchValue() / 127.0f;
     else if (m.isAllNotesOff() || m.isAllSoundOff()) engine.allOff();
+    else if (m.isResetAllControllers()) { engine.bend = engine.wheel = engine.touch = engine.breath = engine.expr = 0; engine.setPedal (false); }
     else if (m.isControllerOfType (1)) engine.wheel = (float) m.getControllerValue() / 127.0f;
     else if (m.isControllerOfType (2)) engine.breath = (float) m.getControllerValue() / 127.0f;
     else if (m.isControllerOfType (11)) engine.expr = (float) m.getControllerValue() / 127.0f;
@@ -94,7 +95,7 @@ void OsmiaProcessor::processBlock (AudioBuffer<float>& buf, MidiBuffer& mid)
         {
             if (m.isNoteOn()) { const int q = m.getNoteNumber(); if (mode == 2 && (q < (int) val (k ? osmia::pLyLo2 : osmia::pLyLo1) || q > (int) val (k ? osmia::pLyHi2 : osmia::pLyHi1))) continue; const int z = jlimit (0, 127, q + tr[k]); sent[k][q] = (int8) z; out[k]->addEvent (MidiMessage::noteOn (m.getChannel(), z, m.getVelocity()), e.samplePosition); }
             else if (m.isNoteOff()) { auto& z = sent[k][m.getNoteNumber()]; if (z >= 0) { out[k]->addEvent (MidiMessage::noteOff (m.getChannel(), z), e.samplePosition); z = -1; } }      // auch nach geaenderter Transponierung die richtige Taste
-            else if (ctl == 0 || ctl == k + 1 || m.isAllNotesOff() || m.isAllSoundOff()) out[k]->addEvent (m, e.samplePosition);
+            else if (ctl == 0 || ctl == k + 1 || m.isAllNotesOff() || m.isAllSoundOff() || m.isResetAllControllers()) out[k]->addEvent (m, e.samplePosition);
         }
     }
     if (aux.getNumSamples() < n) aux.setSize (2, n); AudioBuffer<float> b (aux.getArrayOfWritePointers(), 2, n); second->setPlayHead (getPlayHead()); part (buf, mid1); second->part (b, mid2);
@@ -166,6 +167,8 @@ void OsmiaProcessor::loadPreset (int index)
     readAssets ({}, {}, 57);
     for (int o = 0; o < osmia::kOscs; ++o) setPatch (o, osmia::presetPatch (o, q.v));
     setPattern (osmia::presetPattern (q.v)); recStep = -1;
+    for (int o = 0; o < osmia::kOscs; ++o)                   // sprechende Klaenge: Tabelle erst hier bauen
+        if (const auto it = v.find ("say" + String (o + 1)); it != v.end()) { bool de = false; const char* t = osmia::sayText ((int) it->second, de); double sec = 0; auto c = osmia::speak (t, de, sec); setTable (o, osmia::UserTable::make (t, std::move (c))); if (v.count ("sayfree") == 0) v["osc" + String (o + 1) + "_m4"] = osmia::travelKnob (sec); }
     apply (v); state.state.setProperty ("preset", String (q.name), nullptr); state.state.setProperty ("user", false, nullptr);
 }
 
@@ -239,15 +242,20 @@ void OsmiaProcessor::setTable (int o, Table t)
     tables[(size_t) o] = t; { const SpinLock::ScopedLockType sl (lock); std::swap (engine.own[(size_t) o], t); } ++assets;
 }
 
-// Mono, auf Spitze 1 gebracht. low/high: Bereich aus der Datei, la/lb: Schleife
-static std::shared_ptr<osmia::Sample> readFile (const File& f, double maxSeconds, osmia::Zone* z = nullptr, int* note = nullptr)
+// Auf Spitze 1 gebracht, ohne stereo als Mono-Summe. z: Bereich und Schleife aus der Datei
+static std::shared_ptr<osmia::Sample> readFile (const File& f, double maxSeconds, osmia::Zone* z = nullptr, int* note = nullptr, bool stereo = false)
 {
     AudioFormatManager fm; fm.registerBasicFormats(); std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f));
     if (r == nullptr || r->lengthInSamples < 16 || r->sampleRate < 1000) return nullptr;
     const int n = (int) jmin (r->lengthInSamples, (int64) (r->sampleRate * maxSeconds)); AudioBuffer<float> b (2, n); if (! r->read (&b, 0, n, 0, true, true)) return nullptr;
     auto s = std::make_shared<osmia::Sample>(); s->rate = r->sampleRate; s->name = f.getFileNameWithoutExtension().toStdString(); s->data.resize ((size_t) n); float pk = 1e-6f;
     for (int i = 0; i < n; ++i) { const float x = 0.5f * (b.getSample (0, i) + b.getSample (1, i)); s->data[(size_t) i] = std::isfinite (x) ? x : 0; pk = jmax (pk, std::abs (s->data[(size_t) i])); }
-    for (auto& x : s->data) x /= pk;
+    if (stereo && r->numChannels > 1)
+    {
+        double diff = 0, sum = 1e-12; auto ok = [&] (int c, int i) { const float x = b.getSample (c, i); return std::isfinite (x) ? x : 0.0f; }; for (int i = 0; i < n; ++i) { const float x = ok (0, i), y = ok (1, i); diff += (x - y) * (x - y); sum += x * x + y * y; }
+        if (diff > 1e-6 * sum) { s->right.resize ((size_t) n); pk = 1e-6f; for (int i = 0; i < n; ++i) { s->data[(size_t) i] = ok (0, i); s->right[(size_t) i] = ok (1, i); pk = jmax (pk, std::abs (ok (0, i)), std::abs (ok (1, i))); } }      // gleiche Kanaele bleiben mono
+    }
+    for (auto* c : { &s->data, &s->right }) for (auto& x : *c) x /= pk;
     const auto& m = r->metadataValues; if (note != nullptr) *note = m.containsKey ("MidiUnityNote") ? jlimit (0, 127, m["MidiUnityNote"].getIntValue()) : -1;
     if (z != nullptr)
     {
@@ -260,13 +268,14 @@ static std::shared_ptr<osmia::Sample> readFile (const File& f, double maxSeconds
 String OsmiaProcessor::importSamples (int o, const Array<File>& files, bool add)
 {
     auto set = std::make_shared<osmia::SampleSet>(); if (add && sets[(size_t) o] != osmia::builtInSet()) set->z = sets[(size_t) o]->z;
-    int bad = 0; const size_t before = set->z.size(); double used = 0; for (auto& z : set->z) used += (double) z.s->data.size() / z.s->rate;
+    int bad = 0; const size_t before = set->z.size(); double used = 0; for (auto& z : set->z) used += (double) (z.s->data.size() + z.s->right.size()) / z.s->rate;
     const int n = jmin (files.size(), 64 - (int) before); if (n <= 0) return String::fromUTF8 ("Mehr als 64 Samples passen nicht in einen Oszillator.");
-    const double each = jmin (20.0, (240.0 - used) / n); if (each < 0.5) return String::fromUTF8 ("Der Speicher dieses Oszillators ist voll (240 Sekunden).");
+    const double left = 240.0 - used; if (left / n < 0.5) return String::fromUTF8 ("Der Speicher dieses Oszillators ist voll (240 Sekunden).");
     for (int i = 0; i < n; ++i)
     {
-        osmia::Zone z; int note = -1; const auto s = readFile (files[i], each, &z, &note); if (s == nullptr || s->data.size() < 64) { ++bad; continue; }
-        z.root = osmia::guessRoot (*s, note); z.s = s; set->z.push_back (z);
+        osmia::Zone z; int note = -1; const double room = jmax (0.0, 240.0 - used) / (n - i); auto s = readFile (files[i], jmin (20.0, room), &z, &note, true); if (s && s->stereo() && (double) s->data.size() / s->rate > room / 2 + 0.01) s = readFile (files[i], jmin (20.0, room / 2), &z, &note, true);      // Stereo zaehlt doppelt
+        if (s == nullptr || s->data.size() < 64) { ++bad; continue; }
+        used += (double) (s->data.size() + s->right.size()) / s->rate; z.root = osmia::guessRoot (*s, note); z.s = s; set->z.push_back (z);
     }
     if (set->z.size() == before) return "Diese Datei konnte nicht gelesen werden.";
     osmia::spreadZones (set->z); setSet (o, set); kernelEdited();
@@ -322,6 +331,12 @@ void OsmiaProcessor::readKernel (const ValueTree& t)
     }
 }
 
+String OsmiaProcessor::importSpeech (int o, const String& text, bool german)
+{
+    double sec = 0; auto c = osmia::speak (text.toStdString(), german, sec); const auto t = c.empty() ? nullptr : osmia::UserTable::make (text.trim().substring (0, 40).toStdString(), std::move (c)); if (t == nullptr) return String::fromUTF8 ("Daraus l\xc3\xa4sst sich nichts sprechen. Bitte W\xc3\xb6rter eingeben.");
+    setTable (o, t); const auto id = "osc" + String (o + 1) + "_"; putParam (id + "table", (float) osmia::Tables::count); putParam (id + "trvm", 2); putParam (id + "step", 0); putParam (id + "ktrk", 0); putParam (id + "m0", 0); putParam (id + "m1", 0.3f); putParam (id + "m4", osmia::travelKnob (sec)); kernelEdited(); return {};
+}
+
 static var pack (const std::vector<float>& d, float gain = 1)      // 16 Bit
 {
     MemoryBlock mb (d.size() * 2); auto* p = static_cast<int16*> (mb.getData()); for (size_t i = 0; i < d.size(); ++i) p[i] = (int16) roundToInt (jlimit (-1.0f, 1.0f, d[i] * gain) * 32767.0f); return var (mb);
@@ -342,7 +357,7 @@ ValueTree OsmiaProcessor::assetTree() const                 // eigene Samples un
         else if (s != osmia::builtInSet()) for (auto& z : s->z)
         {
             ValueTree q ("ZONE"); const bool in = z.s == osmia::builtInSample(); q.setProperty ("name", String::fromUTF8 (z.s->name.c_str()), nullptr); for (auto [n, v] : { std::pair { "root", z.root }, { "lo", z.lo }, { "hi", z.hi }, { "vlo", z.vlo }, { "vhi", z.vhi }, { "intern", (int) in } }) q.setProperty (n, v, nullptr);
-            q.setProperty ("la", z.la, nullptr); q.setProperty ("lb", z.lb, nullptr); if (! in) { q.setProperty ("rate", z.s->rate, nullptr); q.setProperty ("data", pack (z.s->data), nullptr); } c.appendChild (q, nullptr);
+            q.setProperty ("la", z.la, nullptr); q.setProperty ("lb", z.lb, nullptr); if (! in) { q.setProperty ("rate", z.s->rate, nullptr); q.setProperty ("data", pack (z.s->data), nullptr); if (z.s->stereo()) q.setProperty ("right", pack (z.s->right), nullptr); } c.appendChild (q, nullptr);
         }
         if (const auto& w = tables[(size_t) o]; w != nullptr) { float pk = 1e-6f; for (auto x : w->raw) pk = jmax (pk, std::abs (x)); ValueTree q ("TABLE"); q.setProperty ("name", String::fromUTF8 (w->name.c_str()), nullptr); q.setProperty ("data", pack (w->raw, 1 / pk), nullptr); c.appendChild (q, nullptr); }
         any |= c.getNumChildren() > 0 || c.getNumProperties() > 0; t.appendChild (c, nullptr);
@@ -361,7 +376,7 @@ void OsmiaProcessor::readAssets (const ValueTree& t, const ValueTree& alt, int a
         {
             if (q.hasType ("TABLE")) { auto d = unpack (q["data"]); d.resize (jmin (d.size() / osmia::Tables::size, osmia::kMaxWaves) * osmia::Tables::size); if (! d.empty()) nt[(size_t) o] = osmia::UserTable::make (q["name"].toString().toStdString(), std::move (d)); continue; }
             osmia::Zone z; auto num = [&] (const char* n, int lo, int hi) { return jlimit (lo, hi, (int) q[n]); }; z.root = num ("root", 0, 127); z.lo = num ("lo", 0, 127); z.hi = num ("hi", 0, 127); z.vlo = num ("vlo", 1, 127); z.vhi = num ("vhi", 1, 127);
-            if ((int) q["intern"]) z.s = osmia::builtInSample(); else { auto s = std::make_shared<osmia::Sample>(); s->name = q["name"].toString().toStdString(); s->rate = jlimit (1000.0, 768000.0, (double) q["rate"]); s->data = unpack (q["data"]); if (s->data.size() < 64) continue; z.s = s; }
+            if ((int) q["intern"]) z.s = osmia::builtInSample(); else { auto s = std::make_shared<osmia::Sample>(); s->name = q["name"].toString().toStdString(); s->rate = jlimit (1000.0, 768000.0, (double) q["rate"]); s->data = unpack (q["data"]); s->right = unpack (q["right"]); if (s->right.size() != s->data.size()) s->right.clear(); if (s->data.size() < 64) continue; z.s = s; }
             const double n = (double) z.s->data.size(); z.la = jlimit (0.0, n, (double) q["la"]); z.lb = jlimit (0.0, n, (double) q["lb"]); set->z.push_back (z);
         }
         if (! set->z.empty()) ns[(size_t) o] = set;

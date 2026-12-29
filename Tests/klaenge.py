@@ -344,6 +344,7 @@ P('Pluck','Drawn Envelope',[WF('saw',.8,n=2,det=.2),WT('peak',.3,.5,12)],('lp24'
 P('Motion','Phase Garden',[WF('saw',.75,n=4,det=.35,spr=1),WF('sqr',.4,-12)],('lp24',3000,.1,0,.3),None,(.02,1,1,.6,.4),'kx>phc:.6 vel>dram:.2',fx='rm .25 dm .2 df .45',**KX([.1,.9,.3,.7,.2,1,.5,.6],kx_md=1,kx_sy=1,kx_dv=17,kx_sl=.25),fx1=1,ph_dp=0,ph_fb=.65,ph_mx=.5,ph_st=2,fx4=4,dr_am=.2,dr_mx=.4,dl_l=9,**DLY)
 P('Lead','Pedal Hall',[WF('saw',.8,n=2,det=.2),WF('saw',.5,-12)],('lp24',2600,.2,.12,.35),(.002,.7,.4,.3,.12),(.004,1,.95,.25,.4),VIB+'ped>rev:.45 ped>dfb:.3 at>cut1:.15',V,'cho .15 dm .2 df .35 rm .1',glide=.05,dl_l=9,**DLY,**MONO)
 P('Drums & FX','Sequenced Kit',[X(WF('sine',.95,-24),rst=1),WF('white',.4,warp=.7)],('lp24',9000,.1,0,0),None,(.001,.35,0,.1,.4),'e1>pit:.55 s1>o2lvl:.8 s2>adec:.35',e={1:(.001,.12,0,.1)},fx='dm .08 df .3 rm .08',**SQ([0,24,19,24,0,24,0,24,0,24,19,24,0,0,19,22],[1,.45,.8,.45],[1],p1=[-.5,1,.6,1,-.5,1,-.5,1,-.5,1,.7,1,-.5,-.5,.7,1],p2=[.3,-1,-.2,-1,.3,-.9,.2,-.6]),dl_l=7,**DLY)
+exec(compile(open(os.path.join(H,'klaenge2.py'),encoding='utf8').read(),'klaenge2.py','exec'))
 # Angeschlagene Klaenge: jeder Anschlag beginnt in derselben Phase
 for c,_,v in ALL:
     if c not in('Pad','Atmo','Strings','Motion'):
@@ -363,6 +364,15 @@ LY('Twin Meadow','Pulsing Meadow','Night Meadow',vol1=-3,vol2=-4,pan1=-.35,pan2=
 LY('Arp and Strings','Glass Sequence','Chamber Bows',vol1=-2,vol2=-4)
 LY('Octave Colony','Wide Saws','Kernel Carillon',vol1=-2,vol2=-7,tr2=12)
 LY('Kit and Bass','Sequenced Kit','Sequenced Nectar',mode=2,hi1=59,lo2=60,tr1=12,tr2=-24,vol1=-1)
+
+LY('Anchor and Tines','Unison Anchor','Amber Rhodes',**SPLIT,vol2=-1)
+LY('Woollen Bells','Woollen Sky','Dew Bells',vol1=-2,vol2=-5)
+LY('Marching Dawn','Copper Conveyor','Unison Dawn',vol1=-3,vol2=-4)
+LY('Boots and Banner','Lead Boots','Unison Banner',**SPLIT,vol2=-3)
+LY('Autumn Piano','Digital Grand','Wide Autumn',vol1=-1,vol2=-7)
+LY('Glass Weather','Moss Cathedral','Crystal Ladder',vol1=-3,vol2=-5)
+LY('Kit and Machine','Broken Kit','Machine Room',mode=2,hi1=59,lo2=60,tr1=12,tr2=-24,vol1=-1,vol2=-2)
+LY('Choir and Bronze','Choir of Reeds','Bronze Swarm',vol1=-2,vol2=-7)
 
 assert len({n for _,n,_ in ALL})==len(ALL)
 if __name__=='__main__':

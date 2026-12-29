@@ -1,5 +1,5 @@
 // Misst jeden Werksklang ohne Begrenzer. Ausgabe: Name|Kategorie|Lautheit|Spitze|Schwerpunkt Hz|Rest nach dem Loslassen|Rechenzeit %
-#include "../Source/Engine.h"
+#include "../Source/Speech.h"
 #include "../Source/Presets.h"
 #include <chrono>
 #include <map>
@@ -22,8 +22,9 @@ int main (int argc, char** argv)
         for (size_t i = 0; i < D.size(); ++i) { const auto& d = D[i]; float def = d.def; if (d.id.rfind ("osc", 0) == 0) { const auto m = v.find (d.id.substr (0, 5) + "mode"); const int mode = m == v.end() ? 0 : (int) m->second; if (d.id.size() == 7 && d.id[5] == 'm') def = macroDefault (mode, d.id[6] - '0'); if (d.id.substr (5) == "warp") def = jitterDefault (mode); }
             const auto it = v.find (d.id); if (it != v.end() && (it->second < d.lo - 1e-4f || it->second > d.hi + 1e-4f)) std::fprintf (stderr, "BEREICH %s %s %g\n", q.name.c_str(), d.id.c_str(), it->second); e->p[i] = std::clamp (it == v.end() ? def : it->second, d.lo, d.hi); }
         for (int o = 0; o < kOscs; ++o) e->kp[o] = presetPatch (o, q.v); e->pat = presetPattern (q.v);
+        for (int o = 0; o < kOscs; ++o) if (const auto it = v.find ("say" + std::to_string (o + 1)); it != v.end()) { bool de = false; const char* t = sayText ((int) it->second, de); double sec = 0; auto c = speak (t, de, sec); e->own[(size_t) o] = UserTable::make (t, std::move (c)); if (! v.count ("sayfree")) e->p[osc (o, oM4)] = travelKnob (sec); }
         auto kid = [] (const std::string& k) { return k.size() > 5 && (k.substr (5) == "tpl" || std::any_of (kdefs().begin(), kdefs().end(), [&] (auto& d) { return d.id == k.substr (5); })); };
-        for (auto& [k, x] : v) if (k.rfind ("sq0", 0) == 0 || (k.size() > 3 && k[0] == 's' && k[1] == 'q' && std::isdigit (k[2])) || k.rfind ("kxa_", 0) == 0 || k.rfind ("kxb_", 0) == 0 || k.rfind ("kba_", 0) == 0 || k.rfind ("kbb_", 0) == 0) { bool ok = false; for (int i = 0; i < kPatN; ++i) ok |= patId (i) == k; if (! ok) std::fprintf (stderr, "UNBEKANNT %s %s\n", q.name.c_str(), k.c_str()); } else if (! kid (k) && std::none_of (D.begin(), D.end(), [&k = k] (auto& d) { return d.id == k; })) std::fprintf (stderr, "UNBEKANNT %s %s\n", q.name.c_str(), k.c_str());
+        for (auto& [k, x] : v) if (k.rfind ("say", 0) == 0) continue; else if (k.rfind ("sq0", 0) == 0 || (k.size() > 3 && k[0] == 's' && k[1] == 'q' && std::isdigit (k[2])) || k.rfind ("kxa_", 0) == 0 || k.rfind ("kxb_", 0) == 0 || k.rfind ("kba_", 0) == 0 || k.rfind ("kbb_", 0) == 0) { bool ok = false; for (int i = 0; i < kPatN; ++i) ok |= patId (i) == k; if (! ok) std::fprintf (stderr, "UNBEKANNT %s %s\n", q.name.c_str(), k.c_str()); } else if (! kid (k) && std::none_of (D.begin(), D.end(), [&k = k] (auto& d) { return d.id == k; })) std::fprintf (stderr, "UNBEKANNT %s %s\n", q.name.c_str(), k.c_str());
         const bool mono = e->p[pVoice] > 0.5f, bass = q.cat == "Bass", drum = q.cat == "Drums & FX", lead = q.cat == "Lead", slow = q.cat == "Atmo" || q.cat == "Pad" || q.name == "Riser" || q.name == "Falling Comb";
         std::vector<int> n = bass ? std::vector<int> { 36 } : drum ? std::vector<int> { 60 } : lead && mono ? std::vector<int> { 72 } : lead ? std::vector<int> { 60, 67, 72 } : std::vector<int> { 48, 55, 60, 64 };
         if (! dump) e->p[pMaster] -= 40;

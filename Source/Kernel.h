@@ -178,7 +178,7 @@ struct Kernels
                     switch (q.type)
                     {
                         case ktSine: y = rd (T.bas (0, 0), ph); break;
-                        case ktTable: if (q.mod == kmWt && q.ns) { const float fp = std::clamp (q.pos + in, 0.0f, 1.0f) * (float) (q.frames - 1); const int f = std::min (q.frames - 2, (int) fp); const float* w = q.w0 + (f - q.frame) * (Tables::size + 1); const float g = rd (w, ph); y = g + (fp - (float) f) * (rd (w + Tables::size + 1, ph) - g); } else { const float g = rd (q.w0, ph); y = g + (q.pos * (Tables::frames - 1) - (float) q.frame) * (rd (q.w1, ph) - g); } break;
+                        case ktTable: if (q.mod == kmWt && q.ns) { const float fp = std::clamp (q.pos + in, 0.0f, 1.0f) * (float) (q.frames - 1); const int f = std::min (q.frames - 2, (int) fp); const float* w = q.w0 + (f - q.frame) * (Tables::size + 1); const float g = rd (w, ph); y = g + (fp - (float) f) * (rd (w + Tables::size + 1, ph) - g); } else { const float g = rd (q.w0, ph); y = g + (q.pos * (float) (q.frames - 1) - (float) q.frame) * (rd (q.w1, ph) - g); } break;
                         case ktSawUp: y = -rd (T.bas (q.mip, 2), ph); break;
                         case ktSawDown: y = rd (T.bas (q.mip, 2), ph); break;
                         case ktTriangle: y = rd (T.bas (q.mip, 1), ph); break;

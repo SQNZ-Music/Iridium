@@ -1,7 +1,7 @@
 #pragma once
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_utils/juce_audio_utils.h>
-#include "Import.h"
+#include "Speech.h"
 
 // Ein zweites, inneres Exemplar traegt Layer 2. Host-Parameter und Automation gehoeren zu Layer 1.
 class OsmiaProcessor : public juce::AudioProcessor, private juce::AudioProcessorListener
@@ -42,6 +42,7 @@ public:
     using Set = std::shared_ptr<const osmia::SampleSet>; using Table = std::shared_ptr<const osmia::UserTable>;
     juce::String importSamples (int o, const juce::Array<juce::File>&, bool add);
     juce::String importTable (int o, const juce::File&, bool analyse);
+    juce::String importSpeech (int o, const juce::String& text, bool german);      // Text sprechen, stellt Travel und Keytrack passend ein
     void setSet (int o, Set); void setTable (int o, Table);
     Set getSet (int o) const { return sets[(size_t) o]; }
     Table getTable (int o) const { return tables[(size_t) o]; }

@@ -40,7 +40,8 @@ struct Effects
     }
     void reset (int t)      // beim Einschalten keine alten Echos
     {
-        for (int c = 0; c < 2; ++c) { if (t == fxChorus) { cho[c].clear(); cf[c] = 0; } if (t == fxFlanger) { fla[c].clear(); ff[c] = 0; } if (t == fxDelay) { del[c].clear(); dlo[c] = dhi[c] = 0; } if (t == fxReverb) { pre[c].clear(); hp[c] = 0; } if (t == fxPhaser) { std::fill (pz[c], pz[c] + 16, 0.0f); py[c] = 0; } }
+        for (int c = 0; c < 2; ++c) { if (t == fxChorus) { cho[c].clear(); cf[c] = 0; } if (t == fxFlanger) { fla[c].clear(); ff[c] = 0; } if (t == fxDelay) { del[c].clear(); dlo[c] = dhi[c] = 0; } if (t == fxReverb) { pre[c].clear(); hp[c] = 0; } if (t == fxPhaser) { std::fill (pz[c], pz[c] + 16, 0.0f); py[c] = pc[c] = 0; } if (t == fxDrive) dc[c][0] = tone[c] = 0; if (t == fxTrem) tg[c] = 1; }
+        if (t == fxComp) env = 0;
         if (t == fxReverb) for (int i = 0; i < 8; ++i) { std::fill (rv[i].begin(), rv[i].end(), 0.0f); rl[i] = 0; } if (t == fxEq) for (auto& q : eq) for (auto& c : q.z) c[0] = c[1] = 0;
     }
     static float wave (int s, float q) { q -= std::floor (q); return s == 0 ? std::sin (kTwoPi * q) : s == 1 ? 1 - 4 * std::abs (q - std::floor (q + 0.5f)) : q < 0.5f ? 1.0f : -1.0f; }
