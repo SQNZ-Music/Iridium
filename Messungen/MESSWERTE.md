@@ -114,7 +114,7 @@ Je Abschnitt 36 kurze Töne: sechs Stellungen des Modulationsrads mal sechs Velo
 
 Osmia 0.9 trifft die Filtermodelle, Ring Mod und die Kammfilter meist auf 0,2 dB, solange die Resonanz nicht ganz aufgedreht ist. PNP, Tube und Diode liegen meist unter 1 dB. PickUp, Crunch und Cuff sind bei hohem Amount nur ähnlich. Ungenau: volle Resonanz (bis 5 dB, Largo oberhalb 9 kHz mehr), Cutoff unter 100 Hz, Comb + ganz oben mit voller Rückkopplung. Nicht gemessen: Modelle mit 12 dB, Hoch- und Bandpass, die Filtertypen im Digital Former. Nachrechnen: `Skripte/mess5.cpp` und `Skripte/cmp5.py`.
 
-### Messung 6 und 7: Timbre-Seite und Effekte (vorbereitet, noch nicht aufgenommen)
+### Messung 6 und 7: Timbre-Seite und Effekte (Messung 6 ausgewertet, 7 vorbereitet)
 
 Messung 6 ruft Set 6, Platz 1 bis 10 auf, Messung 7 die Plätze 11 bis 20. Gesteuert wird mit Modulationsrad, Velocity und Aftertouch. In 6-01 bis 6-09 liegen je drei Varianten auf den drei Oszillatoren, Rad und Velocity wählen aus, Aftertouch fährt den Regler. Alle Schritte stehen in `Skripte/mess67.json` (Abschnitt, Sekunde, Dauer, Note, Rad, Velocity, Aftertouch).
 
@@ -131,6 +131,33 @@ Messung 6 ruft Set 6, Platz 1 bis 10 auf, Messung 7 die Plätze 11 bis 20. Geste
 | 9 Wavetable FX Drive, Reduce, Truncate | 9 Chorus |
 | 10 Drive-Effekt | 10 Kompressor, Tremolo |
 
-## Nicht gemessen: Timbre-Seite der Oszillatoren (0.10)
+**Ergebnis Messung 6** (n = Teilton, z = n − 1, T = Timbre)
 
-Alle Messungen liefen mit den Grundstellungen des Geräts (Brilliance 0, Keytrack 100 %, Skew 0,25, Q Curve 0,32, HiCut 0,10, F0 Boost 0,15, Timbre Mode Peak Mod). Dort bleibt Osmia bei den gemessenen Kurven. Was diese Regler abseits der Grundstellung tun, folgt der Beschreibung im Handbuch, die Stärke ist geschätzt.
+| Größe | Gesetz |
+|---|---|
+| Peak Mod | 1 / √(1 + 80 · sin²(π z T / 2)), ein Kammfilter mit Rückkopplung 0,8 |
+| Sin Mod | cos²(π z T / 2) |
+| Saw-Square | gerade Teiltöne · (1 − T) |
+| Sin-Saw | max(0, 1 − z · (1 − T)²) |
+| Modulo | jeder (1 + ⌊6T⌋)-te Teilton; diese vier Modi liegen 1,8 dB unter Peak Mod |
+| Spectrum Skew s | (1 + s²) / (1 + 2s² z) |
+| F0 Boost | addiert 8 · Wert auf den ersten Teilton |
+| HiCut x | Tiefpass 6 dB, 2^(14,05 − 0,42x − 9,2x²) Hz, ganz aufgedreht stumm |
+| Q | 5,2 dB/s · e^(d·(11,75 + 10,2d − d²)), d = 0,68 − Q |
+| Q Curve c | Abklingen · e^(h · z / (1 + 0,0325z)), h = 1,04 (1 − c)(1 − 1,863c + 1,053c²) |
+| Zahl der Teiltöne | 32 |
+| Spread, untere Hälfte | wie oben, gespiegelt (Annahme bestätigt) |
+| Stiffness, w = 2·Spread − 1 | rechts n·(1 + c), links n·(1 − c + 0,024·abs(w)) ab n = 2, c = 1,885·10⁻⁴ · w² · (n² − 1) |
+| Exciter E | Impuls · (1 − E) + 0,1 s Rauschen · E |
+| Wavetable Spectrum | 5 Oktaven · (2x − 1)³ |
+| Wavetable Brilliance b | halbe Fensterbreite 1 / (s + b · (1 − s)) Perioden bei Verschiebung s > 1 |
+| Wavetable FX Drive | PNP-Kurve bei 1,2-fachem Pegel eines Sägezahns |
+| Reduce, Truncate | Wertstufen, Reduce rundet, Truncate schneidet zur Null hin ab; Stützstellen in `quantStep` |
+| Drive-Effekt | Kurven wie im Digital Former bei 3 dB weniger Pegel; Gain ±20 dB |
+| PNP | bis 20 % Amount sauber und bis 1,5 dB leiser, darüber Parabel bis zur Grenze 0,655 |
+
+Osmia 0.16 folgt der Aufnahme bei Timbre-Modi, Skew, F0 Boost, HiCut, Q Curve und Brilliance im Mittel auf 0,1 bis 0,7 dB je Teilton. Beim Exciter stimmen Pegel und Dauer, das Rauschen selbst ist ein anderes. Der Drive-Effekt weicht bei vollem Amount in den leisen geraden Teiltönen stark ab, der Pegel stimmt auf wenige Zehntel. Spectrum unter der Mitte ist nicht gemessen. Nachrechnen: `Skripte/mess6.cpp` und `Skripte/cmp6.py`.
+
+## Noch geschätzt
+
+Attack und Decay des Exciters, Resonator mit Sample als Anreger, Wavetable-Modi außer Normal, Noisy, Drive-Kurven außer PNP im Effekt, alle übrigen Effekte (Messung 7).

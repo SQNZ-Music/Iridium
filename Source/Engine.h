@@ -47,6 +47,7 @@ enum P
     pSeqN = pArpS1 + 16, pSeqDir, pSeqReset, pSeqScale, pSeqRoot,
     pKxRate, pKxSync, pKxDiv, pKxBlend, pKxWarp, pKxAmt, pKxEntropy, pKxSlew, pKxMode, pKxPhase, pKxDelay, pKxEnv, pKxNA, pKxNB,
     pCtl0, pLyMode = pCtl0 + kSlots * 2, pLyCtl, pLyLo1, pLyHi1, pLyLo2, pLyHi2, pLyVoc1, pLyVoc2, pLyVol1, pLyPan1, pLyTr1, pLyVol2, pLyPan2, pLyTr2,      // gelten fuer das ganze Instrument, nicht je Layer
+    pDrGain,
     pMaster, pPatch,               // pCtl0: je Slot Controller und dessen Staerke
     kParams
 };
@@ -261,6 +262,7 @@ if (e == 0) { f (s + "v", n + " Velocity", 0, 1, 0);  f (s + "m", n + " Amount",
         for (int s = 1; s <= kSlots; ++s) { auto id = "mod" + S (s) + "_"; auto n = "Mod " + S (s); c (id + "ctl", n + " Controller", src, 0);  f (id + "cam", n + " Control Amount", -1, 1, 0); }
         c ("ly_mode", "Layer Mode", { "Single", "Layered", "Split" }, 0);  c ("ly_ctl", "Layer Controller", { "Both", "Layer 1", "Layer 2" }, 0);  i ("ly_lo1", "Layer 1 Min Key", 0, 127, 0);  i ("ly_hi1", "Layer 1 Max Key", 0, 127, 59);  i ("ly_lo2", "Layer 2 Min Key", 0, 127, 60);  i ("ly_hi2", "Layer 2 Max Key", 0, 127, 127);
         i ("ly_vc1", "Layer 1 Voices", 1, 16, 16);  i ("ly_vc2", "Layer 2 Voices", 1, 16, 16);  for (int k = 1; k <= 2; ++k) { f ("ly_vol" + S (k), "Layer " + S (k) + " Volume", -48, 6, 0, -9, "dB");  f ("ly_pan" + S (k), "Layer " + S (k) + " Pan", -1, 1, 0);  i ("ly_tr" + S (k), "Layer " + S (k) + " Transpose", -36, 36, 0); }
+        f ("dr_gn", "Drive Gain", -20, 20, 0, 0, "dB");
         f ("vol", "Master Volume", -40, 6, -6, 0, "dB");  f ("plvl", "Preset Level", -24, 24, 0, 0, "dB");      // Master gehoert dem Spieler, Preset Level dem Klang
         return d;
     }();
@@ -499,22 +501,40 @@ struct Svf
     }
 };
 
+constexpr float kUnit = 0.504f;                                // Amplitude eines Saegezahns bei vollem Pegel, Bezug aller Messungen
+// Drive-Kurven des Digital Formers, an einem Saegezahn vermessen. PNP, Tube, Diode und Cuff treffen die Aufnahme gut, PickUp und Crunch bei hohem Amount nur ungefaehr.
+inline float driveCurve (int model, float amount, float x)
+{
+    static const float G[6][5] = { { 0.87f, 2.61f, 12, 30, 55 }, { 2, 6.6f, 30, 80, 140 }, { 2.4f, 6.3f, 15, 97, 200 }, { 0.83f, 1.59f, 7.6f, 25, 45 }, { 1.2f, 12.9f, 50.7f, 195, 750 }, { 3.2f, 9.4f, 18, 30, 50 } };
+    const float q = std::clamp (amount * 5 - 1, 0.0f, 4.0f); const int i = std::min (3, (int) q); const float g = G[model][i] * std::pow (G[model][i + 1] / G[model][i], q - (float) i), u = x / kUnit; float y;
+    switch (model)
+    {
+        case 0: { const float v = std::max (0.0f, 1 - g * std::abs (u) / 1.31f), w = std::clamp (amount * 5 - 1, 0.0f, 1.0f), b = w * w * (3 - 2 * w); y = std::copysign (0.655f * (1 - v * v), u); return x * (1 - 0.8f * amount) * (1 - b) + b * y * kUnit; }     // Parabel bis zur Grenze, bis 20 % Amount fast sauber (Messung 6)
+        case 1: y = 0.68f * (std::tanh (g * u / 0.68f - 1) + 0.76159f); break;
+        case 2: { const float z = g * u + 1.5f; y = 0.46154f - 1.5f / (1 + z * z); break; }
+        case 3: y = 0.68f * (std::tanh (g * u / 0.68f - 0.2f) + 0.19738f); break;
+        case 4: y = 0.35f * std::sin (g * u); break;
+        default: y = 0.63f * std::tanh (g * (u < 0 ? -1.0f : 1.0f) * std::pow (std::abs (u) + 1e-9f, 0.9f) / 0.63f);
+    }
+    const float wet = std::min (1.0f, amount * 8); return x + wet * (y * kUnit - x);
+}
+
 //==============================================================================
 struct Osc
 {
-    static constexpr int kGrains = 16, kModes = 24; static constexpr float kKernGain = 1.17f;      // gegen den Saegezahn aus Messung 3 abgeglichen
+    static constexpr int kGrains = 16, kModes = 32; static constexpr float kKernGain = 1.17f;      // gegen den Saegezahn aus Messung 3 abgeglichen
     std::array<float, kUni> ph {}, last {}, jit {}; Kernels ker;
     struct Grain { double pos = 0; float inc = 0, age = 0, dur = 0, l = 0, r = 0; bool on = false; };
     std::array<Grain, kGrains> gr {}; float spawn = 1;
     std::array<float, kModes> y1 {}, y2 {}; float exc = 0, repT = 0; int rep = 0; Rng hit;
-    Svf nz[2]; float pk[2][3] {}, png = 0, var = 0; int lane = 0; std::array<float, kUni> held {}, clk {}; float rise = 0, lim = 0; double spos = 0; bool sfresh = true; int zone = 0;
+    Svf nz[2]; float pk[2][3] {}, png = 0, var = 0; int lane = 0; std::array<float, kUni> held {}, clk {}, dcq {}; float rise = 0, lim = 0, hitT = 0; double spos = 0; bool sfresh = true; int zone = 0;
     float gL = 0, gR = 0, trav = 0;
 
     void start (Rng& r, const float* p)
     {
         const bool wf = (int) p[oMode] == mWaveform, rst = p[oRst] > 0.5f; const float first = wf ? (rst ? 0 : r.uni()) : p[oPhase] > 0.999f ? r.uni() : p[oPhase];     // Phase ganz aufgedreht: frei laufend
-        for (size_t u = 0; u < kUni; ++u) { ph[u] = u && ! (wf && rst) ? r.uni() : first; last[u] = jit[u] = held[u] = 0; clk[u] = 1; }
-        rise = lim = 0; sfresh = true;
+        for (size_t u = 0; u < kUni; ++u) { ph[u] = u && ! (wf && rst) ? r.uni() : first; last[u] = jit[u] = held[u] = dcq[u] = 0; clk[u] = 1; }
+        rise = lim = hitT = 0; sfresh = true;
         ker.start (r);
         for (auto& g : gr) g.on = false;
         spawn = 1; y1.fill (0); y2.fill (0); exc = 1; hit = Rng(); repT = 0; rep = 0; gL = gR = trav = 0; nz[0].reset(); nz[1].reset();
@@ -528,19 +548,15 @@ struct Osc
         const float d = 0.04f + 0.92f * warp; return rd (T.bas (mip, sh == 1 ? 0 : 1), std::min (0.9999999f, q < d ? q * 0.5f / d : 0.5f + (q - d) * 0.5f / (1 - d)));
     }
     // Wavetable-Welle an Stelle q. s verschiebt die Obertoene, ohne die Tonhoehe zu aendern (zwei ueberblendete Fenster je Periode)
-    // Brilliance verlaengert die Fenster: die Formanten werden schmaler. pos ueber 1 blendet zurueck zur ersten Welle (Wrap).
+    // Gemessen (Messung 6): halbe Fensterbreite in Perioden = 1 / (s + Brilliance * (1 - s)), ohne Brilliance also zwei Perioden der verschobenen Welle. pos ueber 1 blendet zurueck zur ersten Welle (Wrap).
+    static float spectrumOct (float x) { const float w = 2 * x - 1; return 5 * w * w * w; }                  // Spectrum in Oktaven, gemessen
     static float wt (const Tables::Wave& T, int m, float pos, float bend, float s, float q, float bril = 0)
     {
         const float x = pos * (float) (T.frames - 1); const int f = std::clamp ((int) x, 0, pos > 1.00001f ? T.frames - 1 : T.frames - 2); const float fr = x - (float) f, d = 0.5f - 0.44f * bend; const float *w0 = T.at (m, f), *w1 = T.at (m, f + 1 == T.frames ? 0 : f + 1);
         auto r = [&] (float z) { z -= std::floor (z); z = z < d ? z * 0.5f / d : 0.5f + (z - d) * 0.5f / (1 - d); z = std::min (z, 0.9999999f); const float a = rd (w0, z); return a + fr * (rd (w1, z) - a); };
         if (std::abs (s - 1) < 0.003f) return r (q);
-        if (bril > 0.004f)
-        {
-            const float len = 1 + 3 * bril; float v = 0, sum = 0;
-            for (int j = -4; j < 4; ++j) { const float z = q + (float) j; if (std::abs (z) >= len) continue; const float c = std::cos (0.5f * kPi * z / len), w = c * c; v += w * r (z * s); sum += w; }
-            return v / sum * (1 + 0.6f * bril);
-        }
-        const float c = std::cos (0.5f * kPi * q), w = c * c; return w * r (q * s) + (1 - w) * r ((q - 1) * s);
+        const float len = s > 1 ? 1 / (s + bril * (1 - s)) : 1; auto grain = [&] (float z) { if (std::abs (z) >= len) return 0.0f; const float c = std::cos (0.5f * kPi * z / len); return c * c * r (z * s); };
+        return grain (q) + grain (q - 1);
     }
 
     // m = die fuenf Klangregler nach Modulation
@@ -562,7 +578,7 @@ struct Osc
                 {
                     const float x = uni > 1 ? 2.0f * (float) u / (float) (uni - 1) - 1 : 0, inc = std::min (0.45f, hz * std::exp2 (x * detuneCents (p[oDetune]) * 0.5f / 1200) / sr);
                     const float sp = (x * p[oSpread] + 1) * 0.25f * kPi, ul = std::cos (sp) * norm, ur = std::sin (sp) * norm; float o[kBlock];
-                    wavetable (o, (size_t) u, inc, tab, p, m, std::exp2 ((m[1] - 0.5f) * 5 + (p[oKtrk] - 1) * (note - 60) / 12), sr, rng);
+                    wavetable (o, (size_t) u, inc, tab, p, m, std::exp2 (spectrumOct (m[1]) + (p[oKtrk] - 1) * (note - 60) / 12), sr, rng);
                     for (int i = 0; i < kBlock; ++i) { bl[i] += o[i] * ul; br[i] += o[i] * ur; }
                 }
             }
@@ -572,21 +588,23 @@ struct Osc
     }
 
 private:
+    // Stufenhoehe von Reduce und Truncate, bezogen auf eine voll ausgesteuerte Welle, gemessen: beide runden Werte, nur mit anderem Nullpunkt
+    static constexpr float kWtRef = 1.2f * kUnit;             // Vollpegel der Wavetable gegen den Saegezahn
+    static float quantStep (float x, bool trunc) { static const float S[2][6] = { { 0.004f, 0.0118f, 0.0233f, 0.0616f, 0.246f, 1.38f }, { 0.004f, 0.0238f, 0.0667f, 0.1165f, 0.257f, 0.688f } }; const float* T = S[trunc]; const float q = std::clamp (x, 0.0f, 1.0f) * 5; const int i = std::min (4, (int) q); return T[i] * std::pow (T[i + 1] / T[i], q - (float) i); }
     void wavetable (float* o, size_t u, float inc, const Tables::Wave& table, const float* p, const float* m, float s, float sr, Rng& rng)
     {
-        const int qual = (int) p[oQual], fx = m[2] > 0.001f ? (int) p[oFx] : 1; const float bend = p[oWarp], bril = p[oBril]; s = std::clamp (s, 0.03f, 32.0f);
-        const float g = 1 + m[2] * m[2] * 14, gi = 0.7f / std::pow (g, 0.55f), nzA = m[3] * m[3], a = 1 - std::exp (-kTwoPi * 2500 / sr);
-        const float hold = fx == 3 ? std::exp2 (-7 * m[2]) : 1, lv = fx == 4 ? std::exp2 (8 - 7 * m[2]) : 0;            // Reduce: Abtastrate, Truncate: Wortbreite
+        const int qual = (int) p[oQual], fx = m[2] > 0.001f ? (int) p[oFx] : 1; const float qs = quantStep (m[2], fx == 4), dck = 1 - std::exp (-kTwoPi * 10 / sr); const float bend = p[oWarp], bril = p[oBril]; s = std::clamp (s, 0.03f, 32.0f);
+        const float nzA = m[3] * m[3], a = 1 - std::exp (-kTwoPi * 2500 / sr);
         const int mip = qual == 3 ? 0 : Tables::mipFor (inc * std::max (1.0f, s) * (1 + 2 * bend)); float& q = ph[u];
-        const float tick = qual == 2 ? std::min (1.0f, 9000 / sr) : hold;                                               // Harsh: fester, zu langsamer Takt, erzeugt unharmonische Anteile
+        const float tick = qual == 2 ? std::min (1.0f, 9000 / sr) : 1;                                               // Harsh: fester, zu langsamer Takt, erzeugt unharmonische Anteile
         for (int i = 0; i < kBlock; ++i)
         {
             float z = q; if (nzA > 1e-5f) { jit[u] += a * (rng.next() - jit[u]); z += jit[u] * nzA * 0.6f; z -= std::floor (z); }
             if (qual == 1) z = std::floor (z * 128) / 128;
             float v;
-            if (tick < 0.999f) { clk[u] += std::min (tick, hold); if (clk[u] >= 1) { clk[u] -= std::floor (clk[u]); held[u] = wt (table, mip, m[0], bend, s, z, bril); } v = held[u]; } else v = wt (table, mip, m[0], bend, s, z, bril);
+            if (tick < 0.999f) { clk[u] += tick; if (clk[u] >= 1) { clk[u] -= std::floor (clk[u]); held[u] = wt (table, mip, m[0], bend, s, z, bril); } v = held[u]; } else v = wt (table, mip, m[0], bend, s, z, bril);
             if (qual == 1) v = std::round (v * 100) / 100;                                                              // Legacy: 128 Stuetzstellen, rund 8 Bit
-            switch (fx) { case 0: v = std::tanh (v * g) * gi; break; case 2: v = std::clamp (v * (1 + 7 * m[2]), -1.0f, 1.0f) * 0.7f / (1 + 0.5f * m[2]); break; case 4: v = std::round (v * lv) / lv * 0.7f; break; default: v *= 0.7f; }
+            switch (fx) { case 0: v = driveCurve (0, m[2], v * kWtRef) * (0.7f / kWtRef); break; case 2: v = std::clamp (v * (1 + 7 * m[2]), -1.0f, 1.0f) * 0.7f / (1 + 0.5f * m[2]); break; case 3: v = std::trunc (v / qs + 0.5f) * qs * 0.7f; dcq[u] += dck * (v - dcq[u]); v -= dcq[u]; break; case 4: v = std::trunc (v / qs) * qs * 0.7f; break; default: v *= 0.7f; }
             o[i] = v; q += inc; if (q >= 1) q -= 1;
         }
     }
@@ -678,67 +696,64 @@ private:
     }
     void resonator (float* l, float* r, const float* p, const float* m, float hz, float sr, float spread, const Zone* zn, Rng& rng)
     {
-        const bool smp = p[oExc] > 0.5f; const float tb = smp ? 0.01f * std::pow (400.0f, m[2]) : 0.0005f * std::pow (4000.0f, m[2]), ec = std::exp (-1 / (tb * sr)), amp = std::min (3.0f, std::sqrt (0.004f / tb)) * 1.2f; float in[kBlock];
+        const bool smp = p[oExc] > 0.5f; const float tb = smp ? 0.01f * std::pow (400.0f, m[2]) : 0.0005f * std::pow (4000.0f, m[2]), ec = std::exp (-1 / (tb * sr)), amp = std::min (3.0f, std::sqrt (0.004f / tb)) * 1.2f, bow = smp ? 1 : std::min (1.0f, p[oAtk] * 20); float in[kBlock];
         const float gap = std::clamp (0.11f * std::exp2 (4 * (p[oDcy] - 0.1f) - 0.5f * p[oAcc] * (float) rep), 0.012f, 4.0f), up = p[oAtk] > 0.001f ? 1 - std::exp (-1 / (0.6f * p[oAtk] * p[oAtk] * sr)) : 1;
-        repT += kBlock / sr; if (repT > gap && rep < (int) (15.99f * m[1])) { repT -= gap; ++rep; exc = std::pow (0.86f, (float) rep); hit = Rng(); rise = 0; sfresh = true; }     // jeder Anschlag regt gleich an, wie beim Original
+        repT += kBlock / sr; if (repT > gap && rep < (int) (15.99f * m[1])) { repT -= gap; ++rep; exc = std::pow (0.86f, (float) rep); hit = Rng(); rise = hitT = 0; sfresh = true; }     // jeder Anschlag regt gleich an, wie beim Original
         (void) rng; const double inc = smp && zn ? hz / rootHz (*zn) * zn->s->rate / sr : 0, N = smp && zn ? (double) zn->s->data.size() - 3 : 0;      // Sample als Anreger laeuft mit der Tonhoehe mit, Exciter ganz auf laesst es ausklingen
         if (sfresh) { spos = 0; sfresh = false; } const float relax = std::exp (-1 / (0.3f * sr)), ea = smp && m[2] > 0.98f ? 1 : ec;
         for (auto& x : in)
         {
             rise += up * (1 - rise); float n; if (smp) { n = spos < N ? (zn->s->stereo() ? 0.5f * (hermite (zn->s->data, spos) + hermite (zn->s->right, spos)) : hermite (zn->s->data, spos)) : 0; spos += inc; } else n = hit.next();
-            x = n * exc * (smp ? 0.8f : amp) * rise; if (rise > 0.6f || up == 1) exc *= ea;
+            if (smp) x = n * exc * 0.8f * kOldExc * rise;
+            else        // Impuls, der mit Exciter in ein 100 ms langes Rauschen uebergeht (gemessen). Mit Attack ein laenger angeregter, gestrichener Ton (geschaetzt)
+            {
+                const float e = m[2], f = std::max (0.0f, 1 - hitT * 10); const bool first = hitT == 0; hitT += 1 / sr;
+                x = n * exc * amp * kOldExc * rise * bow + (1 - bow) * std::pow (0.86f, (float) rep) * ((first ? (1 - e) * kImp : 0.0f) + n * e * kImpNoise * std::sqrt (48000 / sr) * f * std::sqrt (f));
+            }
+             if (rise > 0.6f || up == 1) exc *= ea;
         }
-        const float dq = 0.68f - m[4], q = std::exp (dq * (11.2f + 10.7f * dq)), sp = 2 * m[3] - 1, base = stretchBase (sp, (int) p[oSprM]), qk = 2 * (p[oQCur] - 0.32f), fb = std::pow (10.0f, p[oF0] - 0.15f), h0 = cutHz (p[oHiC]), h1 = cutHz (0.1f);
+        const int cm = (int) p[oColM]; const float sp = 2 * m[3] - 1, base = stretchBase (sp), md = p[oColM] > 0.5f ? 0.81f : 1.0f, qe = qCurve (p[oQCur]), sk = p[oSkew], boost = 8 * p[oF0], h0 = 1 / cutHz (p[oHiC]), mute = std::min (1.0f, (1 - p[oHiC]) * 50), rate = 0.11513f * dampRate (m[4]) / sr;
         for (int k0 = 0; k0 < kModes; ++k0)
         {
-            const float k = (float) (k0 + 1), f = hz * (1 + (k - 1) * std::pow (base, k)); if (f > 0.45f * sr) break;
-            const float w = kTwoPi * f / sr, z = (float) k0, rr = std::exp (-0.11513f * q * std::pow (k, qk) * (5 + z * (1.858f + z * (0.2976f + 0.02985f * z))) / sr), c1 = 2 * rr * std::cos (w), c2 = -rr * rr;
-            const float g = std::sin (w) * tone (k0 + 1, m[0], (int) p[oColM], p[oSkew]) * (k0 ? 1 : fb) * std::sqrt ((1 + f * f / (h1 * h1)) / (1 + f * f / (h0 * h0))) * 0.26f, pn = ((k0 & 1 ? 1.0f : -1.0f) * (k0 ? spread : 0) + 1) * 0.25f * kPi, pl = std::cos (pn), pr = std::sin (pn);
+            const float k = (float) (k0 + 1), f = hz * partialPos (k, sp, base, (int) p[oSprM]); if (f > 0.45f * sr) break;
+            const float w = kTwoPi * f / sr, z = (float) k0, rr = std::exp (-std::min (3.0f, rate * std::exp (qe * z / (1 + 0.0325f * z)))), c1 = 2 * rr * std::cos (w), c2 = -rr * rr;
+            const float g = std::sin (w) * mute * (md * (1 + sk * sk) / (1 + 2 * sk * sk * z) * tone (k0 + 1, m[0], cm) + (k0 ? 0 : boost)) / std::sqrt (1 + f * f * h0 * h0) * kReso, pn = ((k0 & 1 ? 1.0f : -1.0f) * (k0 ? spread : 0) + 1) * 0.25f * kPi, pl = std::cos (pn), pr = std::sin (pn);
             float &a = y1[(size_t) k0], &b = y2[(size_t) k0];
             for (int i = 0; i < kBlock; ++i) { const float y = c1 * a + c2 * b + in[i] * g; b = a; a = y; l[i] += y * pl; r[i] += y * pr; }
         }
         if (smp) for (int i = 0; i < kBlock; ++i) { const float a = std::max (std::abs (l[i]), std::abs (r[i])); lim = std::max (a, lim * relax); const float d = lim > 0.35f ? 0.35f * std::pow (lim / 0.35f, 0.25f) / lim : 1; l[i] *= d; r[i] *= d; }      // anhaltende Toene schaukeln sich in den Resonanzen auf, hier abfangen
     }
 public:
-    // Spread, gemessen ueber die obere Haelfte: Teilton n liegt bei 1 + (n - 1) * b^n mit b = 1 + s^3 / 2. Die untere Haelfte ist gespiegelt angenommen.
-    static float stretchBase (float s, int mode = 0) { return 1 + (mode ? 0.06f : 0.5f) * s * s * s; }
-    static float cutHz (float x) { return 20000 * std::exp2 (-7 * x); }
-    // Timbre im "Peak Mode", ueber den ganzen Weg gemessen: Spitzen alle 2 / Timbre Teiltoene, dazwischen bis 20 dB leiser
-    static float partial (int n, float t) { const float u = (float) (n - 1) * t * 0.5f, d = std::abs (u - std::round (u)), dip = std::min (85 * d, 20.0f); return 0.56f * (n == 1 ? 1.0f : 0.33f * std::pow ((float) n, -0.13f)) * std::pow (10.0f, -dip / 20); }
-    // Alle Timbre-Modi. Gemessen ist nur Peak Mod mit Skew 0,25, die anderen folgen der Beschreibung im Handbuch.
-    static float tone (int n, float t, int mode, float skew)
+    static constexpr float kReso = 0.16f, kImp = 1.0f, kImpNoise = 0.052f, kOldExc = 0.32f;      // Pegel gegen Wavetable und Saegezahn abgeglichen
+    // Alles Folgende gemessen (Messung 2 und 6). Stretch: Teilton n liegt bei 1 + (n - 1) * b^n mit b = 1 + s^3 / 2.
+    static float stretchBase (float s) { return 1 + 0.5f * s * s * s; }
+    // Stiffness: die Abweichung waechst mit n^2, links nach unten und mit einem Versatz ab dem zweiten Teilton
+    static float partialPos (float n, float s, float base, int mode) { if (n < 1.5f || std::abs (s) < 0.004f) return n; if (mode == 0) return 1 + (n - 1) * std::pow (base, n); const float c = 1.885e-4f * s * s * (n * n - 1); return s > 0 ? n * (1 + c) : n * (1 - c - 0.024f * s); }
+    static float cutHz (float x) { return std::exp2 (14.05f - x * (0.42f + 9.2f * x)); }
+    // Abklingen in dB/s: Q legt den ersten Teilton fest, Q Curve den Zuwachs nach oben (1 = alle gleich)
+    static float dampRate (float q) { const float d = 0.68f - q; return 5.2f * std::exp (d * (11.75f + d * (10.2f + d * -1.0f))); }
+    static float qCurve (float c) { return 1.04f * (1 - c) * (1 + c * (1.053f * c - 1.863f)); }
+    // Timbre-Modi, bezogen auf Timbre 0
+    static float tone (int n, float t, int mode)
     {
-        const float k = (float) n, sk = skew - 0.25f; float a, e = 1;
+        const float z = (float) (n - 1); t = std::clamp (t, 0.0f, 1.0f);
         switch (mode)
         {
-            case 1: e = 0.6f + 1.4f * t; a = std::max (0.02f, std::abs (std::cos (0.5f * kPi * (k - 1) * t))); break;       // endet beim Dreieck
-            case 2: a = n & 1 ? 1.0f : 1 - t; break;
-            case 3: a = n == 1 ? 1.0f : std::clamp (t * 24 - (k - 2), 0.0f, 1.0f); break;
-            case 4: a = (n - 1) % (1 + (int) (t * 7.99f)) ? 0.0f : 1.0f; break;
-            default: return partial (n, t) * std::pow (k, sk < 0 ? -0.52f * sk : -2.4f * sk);
+            case 1: { const float c = std::cos (0.5f * kPi * z * t); return c * c; }                                              // Sin Mod
+            case 2: return n & 1 ? 1.0f : 1 - t;                                                                                    // Saw-Square
+            case 3: return std::max (0.0f, 1 - z * (1 - t) * (1 - t));                                                             // Sin-Saw
+            case 4: return (n - 1) % (1 + (int) (t * 6 + 0.001f)) ? 0.0f : 1.0f;                                                      // Modulo
+            default: { const float c = std::sin (0.5f * kPi * z * t); return 1 / std::sqrt (1 + 80 * c * c); }                    // Peak Mod: Kamm mit Rueckkopplung 0,8
         }
-        return 0.45f * a * std::pow (k, -(sk < 0 ? e * skew * 4 : e + 2.4f * sk));
     }
 };
 
 //==============================================================================
-constexpr float kUnit = 0.504f;                                // Amplitude eines Saegezahns bei vollem Pegel, Bezug aller Messungen
-// Drive-Kurven des Digital Formers, an einem Saegezahn vermessen. PNP, Tube, Diode und Cuff treffen die Aufnahme gut, PickUp und Crunch bei hohem Amount nur ungefaehr.
-inline float driveCurve (int model, float amount, float x)
-{
-    static const float G[6][5] = { { 0.87f, 2.61f, 12, 30, 55 }, { 2, 6.6f, 30, 80, 140 }, { 2.4f, 6.3f, 15, 97, 200 }, { 0.83f, 1.59f, 7.6f, 25, 45 }, { 1.2f, 12.9f, 50.7f, 195, 750 }, { 3.2f, 9.4f, 18, 30, 50 } };
-    const float q = std::clamp (amount * 5 - 1, 0.0f, 4.0f); const int i = std::min (3, (int) q); const float g = G[model][i] * std::pow (G[model][i + 1] / G[model][i], q - (float) i), u = x / kUnit; float y;
-    switch (model)
-    {
-        case 0: y = 0.66f * std::tanh (g * u / 0.66f); break;
-        case 1: y = 0.68f * (std::tanh (g * u / 0.68f - 1) + 0.76159f); break;
-        case 2: { const float z = g * u + 1.5f; y = 0.46154f - 1.5f / (1 + z * z); break; }
-        case 3: y = 0.68f * (std::tanh (g * u / 0.68f - 0.2f) + 0.19738f); break;
-        case 4: y = 0.35f * std::sin (g * u); break;
-        default: y = 0.63f * std::tanh (g * (u < 0 ? -1.0f : 1.0f) * std::pow (std::abs (u) + 1e-9f, 0.9f) / 0.63f);
-    }
-    const float wet = std::min (1.0f, amount * 8); return x + wet * (y * kUnit - x);
-}
+// Reglerstellungen aus Versionen vor 0.16 auf die gemessenen Gesetze umrechnen: Spectrum, FX-Drive der Wavetable, Drive-Effekt
+inline float oldSpectrum (float x) { const float w = 2 * x - 1; return std::abs (w) < 1e-6f ? 0.5f : 0.5f + 0.5f * std::copysign (std::cbrt (std::abs (w) * 0.5f), w); }
+inline float oldWaveDrive (float m) { return m < 0.02f ? m : std::clamp (0.4f + 0.2f * std::log ((1 + 14 * m * m) / 3.17f) / 1.526f, 0.05f, 1.0f); }
+inline float oldSkew (float s) { return s < 0.25f ? 0.4f * s : 0.1f + (s - 0.25f) * 1.2f; }
+inline float oldDriveAmount (float a) { return std::min (a, std::max (0.05f, a - 0.18f)); }
 // Resonance, gemessen: der Regler laeuft ueber y = 1 - (1 - s)^2, Modulation zaehlt auf y, und y bestimmt die Daempfung k.
 // Bis y = 0,35 bleibt k praktisch bei 1,99. Stuetzstellen in 1/16-Schritten von y, dazwischen gerade im Logarithmus.
 inline float resKnob (float s) { return 1 - (1 - s) * (1 - s); }

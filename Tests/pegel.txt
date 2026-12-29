@@ -6,7 +6,7 @@ Acid Nectar 10.5
 Reese Swarm 13.0
 Split Timber 11.5
 Solid Kernel 9.5
-Picked Low 19.0
+Picked Low 18.0
 Hollow Reed Bass 10.5
 Fold Under 10.5
 Slow Wobble 6.0
@@ -61,7 +61,7 @@ Drawbar Stage 3.0
 Church Clay 0.0
 Pluck Clavichord 7.0
 Harpsi Cell 6.5
-Glass Piano -0.5
+Glass Piano 0.0
 Soft Hammer 4.0
 Chorus Electric 2.0
 Vintage Poly 4.5
@@ -73,13 +73,13 @@ Lo Fi Attic 2.0
 Dew Drop 14.0
 Tight Saws 16.5
 Kalimba Clay 5.0
-Harp of Reeds 12.0
-Nylon Cell 16.0
+Harp of Reeds 13.5
+Nylon Cell 17.0
 Shard Pick 15.0
 Trance Seed 14.5
 Muted Hive 11.0
 Pizzicato Field 18.0
-Marsh Koto 14.0
+Marsh Koto 16.0
 Digital Rain 11.5
 Fold Pluck 11.5
 Bandpass Drip 22.5
@@ -92,15 +92,15 @@ Low Section 7.0
 Tremolo Field 6.0
 Hive Choir 6.0
 Glass Voices 5.5
-Struck Metal 6.0
+Struck Metal 8.5
 Glass Bee 0.5
-Tower Bell 1.5
+Tower Bell 1.0
 Vibra Cell -0.5
-Marimba Clay 15.0
-Music Box 11.0
-Temple Bowl 2.0
+Marimba Clay 15.5
+Music Box 12.0
+Temple Bowl 12.0
 Ice Glocken 6.5
-Repeating Gong 1.5
+Repeating Gong 10.0
 Tubular Hive -0.5
 Particle Cloud 3.5
 Night Meadow 2.5
@@ -110,7 +110,7 @@ Deep Sea Cells 6.5
 Radio Pollen 12.0
 Cathedral Dust 3.0
 Swarm Arrival 16.5
-Aurora Lines 4.5
+Aurora Lines 7.0
 Space Between -1.0
 Shard Sequence 14.0
 Sixteenth Gate 1.5
@@ -132,7 +132,7 @@ Mason Kick 18.5
 Clay Snare 18.5
 Closed Wing 20.0
 Open Wing 14.5
-Resonant Tom 18.0
+Resonant Tom 18.5
 Zap 23.0
 Riser 19.0
 Falling Comb 16.5
@@ -161,36 +161,36 @@ PPG Sunrise 1.0
 Nave Drops 10.0
 Ring Stepper 9.0
 Pickup Weather -1.5
-Formant Prism 18.5
-Talking Bee 14.5
+Formant Prism 14.0
+Talking Bee 12.5
 Eight Bit Parlour 8.0
 Harsh Hive 13.5
 Endless Table 3.0
 Stepped Glacier 7.5
 Four Lane Chord 11.5
-Square Chime 12.5
-Bowed Comb 6.5
-Bouncing Bead 21.0
+Square Chime 13.0
+Bowed Comb 8.5
+Bouncing Bead 24.0
 Random Pollen 3.5
 Tape Loop 9.0
 Chord Cloud 5.0
 Map Roulette 8.5
 Tempo Table 3.5
-Glass Exciter -1.0
+Glass Exciter -0.5
 Arp Colony 18.0
 Swing Factory 7.0
-Glass Sequence 18.0
+Glass Sequence 21.0
 Chord Machine 16.0
-Running Nectar 12.0
+Running Nectar 13.0
 Tremolo Tines 12.5
-Flanged Drone 7.0
+Flanged Drone 10.0
 Pulsing Meadow 3.5
 Sequenced Nectar 13.0
 Polar Sequence 9.0
 Tape Runner 10.5
 Drawn Weather 6.5
 Drawn Envelope 14.0
-Phase Garden 4.0
+Phase Garden 6.5
 Pedal Hall 12.0
 Sequenced Kit 15.0
 Stone Cellar 8.0
@@ -208,12 +208,12 @@ Vocal Root 14.5
 Gate Crusher 14.5
 Hoover Cellar 12.5
 Phased Tunnel 12.5
-Synth Contrabow 14.0
+Synth Contrabow 14.5
 Midnight Lift 14.0
 Digital Marl 15.5
-Truncated Root 16.0
+Truncated Root 16.5
 Dub Lantern 10.0
-Lead Boots 4.0
+Lead Boots 9.0
 Ringed Oak 13.5
 Bass Clarinet Bee 10.0
 Pocket Funk 10.5
@@ -221,25 +221,25 @@ Granite Glide 11.0
 Machine Room 15.0
 Rolling Marble 16.5
 Drone Barge 16.0
-Copper Wasp 8.0
+Copper Wasp 10.5
 Unison Banner 11.0
 Legato Swallow 13.5
 Glass Needle 11.0
 Nectar Reed 11.0
 Panic Button -4.5
-Vowel Kite 16.5
+Vowel Kite 12.5
 Ivory Laser 6.5
 Chrome Oboe 6.5
-Fuzz Hornet 6.5
+Fuzz Hornet 13.0
 Moonlit Ribbon 7.0
 Duo Tone Moth 4.5
 Bit Cricket 11.5
 Harsh Sparrow 10.5
-Solar Flute 7.5
+Solar Flute 8.5
 Trance Feather 0.0
-Rotary Finch 7.0
+Rotary Finch 6.0
 Slow Comet 21.0
-Pinched Wire 6.0
+Pinched Wire 10.0
 Particle Voice 14.5
 Seven Stitches 6.5
 Largo Sting 10.0
@@ -251,7 +251,7 @@ Blue Clover 4.5
 Velour Moth 9.5
 Morning Frost 6.5
 Hollow Hills 0.0
-Choir of Reeds 9.5
+Choir of Reeds 6.5
 Slow Lighthouse 13.0
 Granular Linen 3.5
 Two Suns 3.5
@@ -270,17 +270,17 @@ Reverse Bloom 3.5
 Tidal Glass 2.0
 Woollen Sky 1.0
 Fifth Harvest 4.5
-Tape Wool 5.5
+Tape Wool 7.0
 Hymn of Clay 6.5
 Far Harbour -1.5
-Spectral Quilt 8.0
+Spectral Quilt 7.0
 Last Train Home 10.5
-Amber Rhodes 1.5
-Wet Wurly 4.5
+Amber Rhodes 2.0
+Wet Wurly 6.5
 Digital Grand 0.0
-Parlour Upright 11.0
+Parlour Upright 12.5
 Sunday Organ 4.0
-Percussive Drawbar 0.0
+Percussive Drawbar 5.0
 Clavi Hornet 21.5
 Dusty Tines 1.5
 Polar Stab Keys 15.0
@@ -289,71 +289,71 @@ Tiny Celesta 1.5
 FM Clavinova 2.5
 Reed Cottage 4.5
 Chopped Velvet 13.0
-Eight Track Piano 7.5
+Eight Track Piano 8.0
 Stage Unison 7.0
 Pipe Loft 1.5
 Marimba Electric 5.0
 Broken Arcade 9.0
 Honeycomb Pianet 4.0
-Velvet Hammer 9.5
-Ghost Harpsi 13.5
+Velvet Hammer 10.5
+Ghost Harpsi 15.5
 Rainfall Steps 15.0
-Copper String 12.5
+Copper String 15.5
 Unison Seeds 12.5
 Glockenbiene 6.0
-Muted Wire 22.0
-Ceramic Harp 11.5
+Muted Wire 24.0
+Ceramic Harp 14.5
 Bent Nail 14.0
 Echo Pebble 15.0
 Trance Thistle 23.0
 Wooden Rain 24.0
-Vowel Pluck 20.0
+Vowel Pluck 16.5
 Crystal Ladder 8.5
 Quantum Drip 12.5
-Banjo Beetle 20.5
+Banjo Beetle 22.0
 Pizz Hive 24.0
 Sample Thorn 20.5
 Comb Cricket 22.5
 Tight Honey 2.0
-Glass Marbles 11.0
+Glass Marbles 14.0
 Low Lantern 8.0
-Clay Quartet 8.5
+Clay Quartet 9.0
 Wide Autumn 6.0
 Solina Bee 8.5
-Bowed Glass 3.5
+Bowed Glass 5.0
 Unison Cellos 8.0
 Spiccato Ants 22.5
-Harmonics Loft -0.5
+Harmonics Loft 0.0
 Vintage Ensemble 8.0
-Sul Ponticello 14.5
+Sul Ponticello 16.0
 Marcato Row 2.5
 Film Pedal 5.5
 Tremolo Reeds 8.5
 Porcelain Tower 1.0
-Frozen Lake Chime 7.5
+Frozen Lake Chime 12.5
 Toy Piano Bee 5.5
-Singing Bowl 3.5
+Singing Bowl 8.5
 Glass Carousel 1.0
-Struck Anvil 14.5
+Struck Anvil 16.5
 Winter Glocken 0.5
 Bronze Swarm 2.5
 Music Clock 5.0
 Vibes at Dusk 2.0
-Dew Bells 9.5
+Dew Bells 10.5
 Pewter Cup 5.5
 Cathedral Clay 2.0
 Kernel Kalimba 3.0
 Moss Cathedral 2.0
 Satellite Bees 2.0
-Under the Ice 4.5
+Under the Ice 6.0
 Desert Radio 12.0
 Slow Orbit -2.5
-Glass Forest 8.0
+Glass Forest 10.5
 Engine Dream 3.5
 Whale Letters -1.5
 Night Insects 14.5
 Solar Wind 7.5
-Broken Transmission 11.5
+Broken Transmission 12.0
 Deep Quarry 8.0
 Lantern Parade 5.5
 Cloud Chamber -1.0
@@ -361,13 +361,13 @@ Rust and Wind 6.5
 Memory Loop 4.5
 Hollow Planet -5.0
 Falling Petals 4.5
-Tectonic Choir 5.0
+Tectonic Choir 2.5
 Zero Gravity 5.5
 Copper Conveyor 8.0
 Four Against Three 7.0
 Pendulum Glass 15.0
 Gated Harvest 7.5
-Clockwork Hive 11.5
+Clockwork Hive 16.0
 Melting Arp 14.5
 Step Lantern 14.5
 Rolling Fog 12.0
@@ -378,28 +378,28 @@ Bouncing Light 15.0
 Pumping Meadow 0.0
 Minor Machine 8.0
 Random Garden 13.5
-Slow Machine Choir 9.0
+Slow Machine Choir 6.5
 Techno Pollen 18.5
 Long Arc 24.0
-Broken Chord Bee 20.0
+Broken Chord Bee 22.5
 Factory Whistle 4.5
 Grand Colony -1.0
 Rubber Chords 12.5
 Unison Brass Row 6.0
-Talking Clay 10.0
+Talking Clay 8.5
 Harmonic Fence 14.5
 Major Lift 4.5
 Digital Fanfare -0.5
 Cut Glass Stack 8.0
-Hornet Rave 4.5
+Hornet Rave 9.5
 Slow Stab 16.0
 Bit Orchard 10.0
 Kernel Horns -0.5
 Dirty Honey -2.0
 Opposite Doors 7.5
 Legato Gold 7.5
-Wire Choir 7.5
-Deep Kick 10.5
+Wire Choir 13.5
+Deep Kick 16.0
 Paper Snare 20.5
 Clay Rim 24.0
 Honey Clap 24.0
@@ -410,8 +410,8 @@ Reactor Door 15.5
 Laser Finch 24.0
 Swarm Riser 24.0
 Ghost Hats 21.5
-Broken Kit 8.0
-Osmia Speaks 10.5
-Honey Machine 10.5
-Count With Me 12.0
-Slow Whispers 8.5
+Broken Kit 11.5
+Osmia Speaks 9.5
+Honey Machine 10.0
+Count With Me 11.0
+Slow Whispers 8.0

@@ -284,10 +284,10 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
     }
     void resonator (Graphics& g, int o, Rectangle<float> r, Colour c)
     {
-        grid (g, r, 24, 4); const float tm = macro (o, 0), base = Osc::stretchBase (2 * macro (o, 3) - 1, (int) get (osc (o, oSprM))), sk = get (osc (o, oSkew)), h0 = Osc::cutHz (get (osc (o, oHiC))), h1 = Osc::cutHz (0.1f), hz0 = 261.6f * 261.6f, w = 4 + 16 * (1 - macro (o, 4));      const int cm = (int) get (osc (o, oColM));      // geringe Guete = breite Resonanz
-        for (int m = 0; m < 24; ++m)
+        grid (g, r, 24, 4); const float tm = macro (o, 0), sp = 2 * macro (o, 3) - 1, base = Osc::stretchBase (sp), sk = get (osc (o, oSkew)), h0 = Osc::cutHz (get (osc (o, oHiC))), hz0 = 261.6f * 261.6f, w = 4 + 16 * (1 - macro (o, 4));      const int cm = (int) get (osc (o, oColM));      // geringe Guete = breite Resonanz
+        for (int m = 0; m < 32; ++m)
         {
-            const float k = (float) (m + 1), h = jmin (1.0f, Osc::tone (m + 1, tm, cm, sk) * std::sqrt ((1 + k * k * hz0 / (h1 * h1)) / (1 + k * k * hz0 / (h0 * h0))) / 0.56f) * r.getHeight() * 0.94f, x = r.getX() + 14 + (r.getWidth() - 28) * (std::log2 (jmax (0.2f, 1 + (k - 1) * std::pow (base, k))) / 6.3f); if (x > r.getRight()) break;
+            const float k = (float) (m + 1), h = jmin (1.0f, Osc::tone (m + 1, tm, cm) * std::pow (1 / (1 + 2 * sk * sk * (k - 1)) / std::sqrt (1 + k * k * hz0 / (h0 * h0)), 0.7f)) * r.getHeight() * 0.94f, x = r.getX() + 14 + (r.getWidth() - 28) * (std::log2 (jmax (0.2f, Osc::partialPos (k, sp, base, (int) get (osc (o, oSprM))))) / 6.3f); if (x > r.getRight()) break;
             Path p; p.startNewSubPath (x - w, r.getBottom()); p.quadraticTo (x - 1.5f, r.getBottom() - h * 0.1f, x, r.getBottom() - h); p.quadraticTo (x + 1.5f, r.getBottom() - h * 0.1f, x + w, r.getBottom()); p.closeSubPath();
             g.setGradientFill (ColourGradient (c.withAlpha (0.75f), 0, r.getBottom() - h, c.withAlpha (0.08f), 0, r.getBottom(), false)); g.fillPath (p); g.setColour (c.withAlpha (0.25f)); g.fillRect (x - 3.5f, r.getBottom() - h, 7.0f, h); g.setColour (m ? c : Colours::white); g.fillRect (x - 1, r.getBottom() - h, 2.2f, h);
         }
@@ -998,7 +998,7 @@ struct Panel : Component, Timer, FileDragAndDropTarget
                 case fxPhaser:  k = { { pPhMix, "Dry/Wet" }, { pPhRate, "Speed" }, { pPhDepth, "Depth" }, { pPhFb, "Feedback" }, { pPhFreq, "Center" }, { pPhPhase, "Phase Diff" } }; v.push_back ({ pPhStages, "Stages" }); break;
                 case fxFlanger: k = { { pFlMix, "Dry/Wet" }, { pFlRate, "Speed" }, { pFlDepth, "Depth" }, { pFlFb, "Feedback" }, { pFlDelay, "Delay" }, { pFlPhase, "Phase Diff" } }; break;
                 case fxChorus:  k = { { pChorus, "Dry/Wet" }, { pChoRate, "Speed" }, { pChoDepth, "Depth" }, { pChoFb, "Feedback" }, { pChoDelay, "Delay" } }; v.push_back ({ pChoStages, "Stages" }); break;
-                case fxDrive:   k = { { pDrMix, "Dry/Wet" }, { pDrAmt, "Amount" }, { pDrTone, "Tone" } }; v.push_back ({ pDrType, "Kennlinie" }); break;
+                case fxDrive:   k = { { pDrMix, "Dry/Wet" }, { pDrAmt, "Amount" }, { pDrTone, "Tone" }, { pDrGain, "Gain" } }; v.push_back ({ pDrType, "Kennlinie" }); break;
                 case fxDelay:   k = { { pDlyMix, "Dry/Wet" }, { ds ? pDlyDivL : pDlyTime, ln ? "Delay" : "Delay L" }, { pDlyFb, "Feedback" }, { pDlyPing, "PingPong" }, { pDlyLow, "Low Cut" }, { pDlyHigh, "High Cut" } }; v.push_back ({ pDlySync, "Sync" }); v.push_back ({ pDlyLink, "LR Linked" }); if (! ln) v.push_back ({ ds ? pDlyDivR : pDlyTimeR, "Delay R" }); break;
                 case fxReverb:  k = { { pRevMix, "Gain" }, { pRevSize, "Time" }, { pRevColor, "Color" }, { pRevPre, "Predelay" }, { pRevRate, "Mod Rate" }, { pRevDepth, "Mod Depth" } }; break;
                 case fxEq:      k = { { pEqLoG, "Low Gain" }, { pEqM1G, "Mid 1 Gain" }, { pEqM2G, "Mid 2 Gain" }, { pEqHiG, "High Gain" }, { pEqM1Q, "Mid 1 Q" }, { pEqM2Q, "Mid 2 Q" } }; v.push_back ({ pEqLoF, "Low Freq" }); v.push_back ({ pEqM1F, "Mid 1 Freq" }); v.push_back ({ pEqM2F, "Mid 2 Freq" }); v.push_back ({ pEqHiF, "High Freq" }); break;

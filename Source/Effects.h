@@ -2,6 +2,7 @@
 #pragma once
 namespace osmia
 {
+constexpr float kDrIn = 1.44f;     // Pegel vor der Drive-Kurve, gemessen: 3 dB unter dem Digital Former
 struct Rail       // Verzoegerungsleitung mit weichem Lesen
 {
     std::vector<float> b; size_t w = 0;
@@ -93,8 +94,8 @@ struct Effects
             }
             case fxDrive:
             {
-                const float m = p[pDrMix], a = p[pDrAmt], k = 1 - std::exp (-kTwoPi * 500 * std::exp2 (5.3f * p[pDrTone]) / sr), h = 1 - std::exp (-kTwoPi * 12 / sr);
-                for (int c = 0; c < 2; ++c) for (int i = 0; i < kBlock; ++i) { const float x = io[c][i]; float y = driveCurve ((int) p[pDrType], a, x * 0.5f) * 1.4f; dc[c][0] += h * (y - dc[c][0]); y -= dc[c][0]; tone[c] += k * (y - tone[c]); io[c][i] = x * (1 - m) + tone[c] * m; }      // Gleichanteil weg, Hoehen daempfen
+                const float m = p[pDrMix], a = p[pDrAmt], k = p[pDrTone] > 0.999f ? 1 : 1 - std::exp (-kTwoPi * 500 * std::exp2 (5.3f * p[pDrTone]) / sr), gn = std::pow (10.0f, p[pDrGain] / 20), h = 1 - std::exp (-kTwoPi * 12 / sr);
+                for (int c = 0; c < 2; ++c) for (int i = 0; i < kBlock; ++i) { const float x = io[c][i]; float y = driveCurve ((int) p[pDrType], a, x * kDrIn) * (gn / kDrIn); dc[c][0] += h * (y - dc[c][0]); y -= dc[c][0]; tone[c] += k * (y - tone[c]); io[c][i] = x * (1 - m) + tone[c] * m; }      // Gleichanteil weg, Hoehen daempfen
                 break;
             }
             case fxDelay:

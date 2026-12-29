@@ -223,6 +223,11 @@ void OsmiaProcessor::readSound (const XmlElement& xml)
     std::map<String, float> v; for (auto* e : x->getChildWithTagNameIterator ("P")) { const float z = (float) e->getDoubleAttribute ("v"); if (std::isfinite (z)) v[e->getStringAttribute ("id")] = z; }
     for (int o = 1; o <= osmia::kOscs; ++o)                   // vor 0.10 begann eine einzelne Welle immer in Phase 0
         if (const auto id = "osc" + String (o) + "_"; v.count (id + "rst") == 0 && v[id + "m1"] < 0.001f) v[id + "rst"] = 1;
+    if (v.count ("dr_gn") == 0)                               // vor 0.16: Regler auf die gemessenen Gesetze umrechnen
+    {
+        for (int o = 1; o <= osmia::kOscs; ++o) { const auto id = "osc" + String (o) + "_"; if ((int) v[id + "mode"] == 3) { auto& k = v.try_emplace (id + "skew", 0.25f).first->second; k = osmia::oldSkew (k); } if (v.count (id + "m1") == 0 || (v.count (id + "mode") && (int) v[id + "mode"] != 0)) continue; v[id + "m1"] = osmia::oldSpectrum (v[id + "m1"]); if ((int) v[id + "fx"] == 0 && v.count (id + "m2")) v[id + "m2"] = osmia::oldWaveDrive (v[id + "m2"]); }
+        if (v.count ("dr_am")) v["dr_am"] = osmia::oldDriveAmount (v["dr_am"]);
+    }
     if (auto* k = x->getChildByName ("KERNEL")) readKernel (ValueTree::fromXml (*k));
     else for (int o = 0; o < osmia::kOscs; ++o)               // Klang aus 0.7: alter Kernel
     {
@@ -427,6 +432,12 @@ void OsmiaProcessor::readTree (ValueTree t)
     {
         const auto id = "osc" + String (o) + "_"; if (t.getChildWithProperty ("id", id + "rst").isValid() || (double) t.getChildWithProperty ("id", id + "m1")["value"] >= 0.001) continue;
         ValueTree q ("PARAM"); q.setProperty ("id", id + "rst", nullptr); q.setProperty ("value", 1.0, nullptr); t.appendChild (q, nullptr);
+    }
+    if (! t.getChildWithProperty ("id", "dr_gn").isValid())    // vor 0.16: Regler auf die gemessenen Gesetze umrechnen
+    {
+        auto conv = [&] (const String& id, float (*f) (float)) { if (auto q = t.getChildWithProperty ("id", id); q.isValid()) q.setProperty ("value", (double) f ((float) (double) q["value"]), nullptr); };
+        for (int o = 1; o <= osmia::kOscs; ++o) { const auto id = "osc" + String (o) + "_"; const int md = (int) t.getChildWithProperty ("id", id + "mode")["value"]; if (md == 3) conv (id + "skew", osmia::oldSkew); if (md != 0) continue; conv (id + "m1", osmia::oldSpectrum); if ((int) t.getChildWithProperty ("id", id + "fx")["value"] == 0) conv (id + "m2", osmia::oldWaveDrive); }
+        conv ("dr_am", osmia::oldDriveAmount);
     }
     state.replaceState (t);
 }

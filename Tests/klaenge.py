@@ -1,3 +1,4 @@
+import math
 #!/usr/bin/env python3
 """Werksklaenge von Osmia. Erzeugt Source/Presets.h:  python3 Tests/klaenge.py
 Lautheit: Tests/pegel.txt enthaelt je Klang den gemessenen Ausgleich in dB (Tests/pegel.sh)."""
@@ -15,10 +16,12 @@ FT={n:i for i,n in enumerate([k+q+s for k in('lp','hp','bp') for q in('','sat','
 DF={n:i for i,n in enumerate(['off','drive','gain','comb+','comb-','bits','ring','lp12','lp24','hp12','hp24','bp12','bp24','no12','no24'])}
 LK={n:i for i,n in enumerate(['single','boost','twin','esc','opp','endless','indep','linked'])}
 def _o(mode,mac,lvl,semi,fine,spr,pan,dest,**k): return dict(mode=mode,**{f'm{i}':v for i,v in enumerate(mac)},lvl=lvl,semi=semi,fine=fine,spr=spr,pan=pan,dest=dest,**k)
-def WT(t,pos=0,lvl=.85,semi=0,fine=0,spec=.5,fx=0,noisy=0,trav=.5,uni=1,det=.35,spr=.6,bend=0,pan=0,dest=0): return _o(0,[pos,spec,fx,noisy,trav],lvl,semi,fine,spr,pan,dest,table=TAB[t],uni=uni,det=det,warp=bend)
+def _sp(x): w=2*x-1; return .5+.5*(1 if w>0 else -1)*(abs(w)/2)**(1/3) if abs(w)>1e-6 else .5      # alte Spectrum-Stellung auf das gemessene Gesetz umrechnen
+def _wd(m): return m if m<.02 else min(1,max(.05,.4+.2*math.log((1+14*m*m)/3.17)/1.526))      # alter FX-Drive auf die gemessene Kurve
+def WT(t,pos=0,lvl=.85,semi=0,fine=0,spec=.5,fx=0,noisy=0,trav=.5,uni=1,det=.35,spr=.6,bend=0,pan=0,dest=0): return _o(0,[pos,_sp(spec),_wd(fx),noisy,trav],lvl,semi,fine,spr,pan,dest,table=TAB[t],uni=uni,det=det,warp=bend)
 def WF(s,lvl=.85,semi=0,fine=0,n=1,det=.4,warp=.5,sync=1,spr=.6,pan=0,dest=0): return _o(1,[SH[s],(n-1)/7,warp,det,(sync-1)/7],lvl,semi,fine,spr,pan,dest)
 def PT(pos=.3,lvl=.85,semi=0,fine=0,n=8,len=.7,spread=.1,trav=.5,jit=.3,spr=1,pan=0,dest=0): return _o(2,[pos,(n-1)/7,len,spread,trav],lvl,semi,fine,spr,pan,dest,warp=jit)
-def RS(tm=.5,lvl=.9,semi=0,fine=0,rep=1,exc=0,spread=.5,q=.68,spr=.6,pan=0,dest=0): return _o(3,[tm,(rep-1)/15.99+(.001 if rep>1 else 0),exc,spread,q],lvl,semi,fine,spr,pan,dest)
+def RS(tm=.5,lvl=.9,semi=0,fine=0,rep=1,exc=0,spread=.5,q=.68,spr=.6,pan=0,dest=0): return _o(3,[tm,(rep-1)/15.99+(.001 if rep>1 else 0),exc,spread,q],lvl,semi,fine,spr,pan,dest,skew=.1)
 def KN(tm=.3,r=1,lvl=.85,semi=0,fine=0,fb=0,d2=0,r2=1,uni=1,det=.35,spr=.6,pan=0,dest=0): return _o(4,[tm,0,fb,d2,0],lvl,semi,fine,spr,pan,dest,uni=uni,det=det,tpl=2,k2_rat=r,k3_rat=r2,alt=1)   # ein Traeger, zwei Modulatoren
 KTPL={n:i for i,n in enumerate(['eigen','simple','double','stack','bell','epiano','add','ring','am','true','wtfm','noise'])}
 def KP(tpl,knobs,lvl=.8,semi=0,fine=0,uni=1,det=.3,spr=.6,pan=0,dest=0,**k): return _o(4,list(knobs),lvl,semi,fine,spr,pan,dest,uni=uni,det=det,tpl=KTPL[tpl],**k)
@@ -150,7 +153,7 @@ P(D,'Breath of Clay',[WF('pink',.45,warp=.85),WT('vowel',.2,.75,uni=3),WF('sine'
 P(D,'Fifth Element Pad',[WF('saw',.7,n=4,det=.35,spr=1),WF('saw',.6,7,n=3,det=.35,spr=1),WF('tri',.6,-12)],('lp24',1300,.15,.12,.3),(1,3,.4,2),(.7,2,.92,2),'l1>cut1:.05',{1:('sine',.14)},'cho .3 rs .8 rm .4')
 P(D,'Particle Veil',[PT(.6,.8,12,n=8,len=.6,spread=.2,jit=.7),PT(.3,.7,0,n=6,len=.9,spread=.1,jit=.4)],('lp24',4500,.05,0,.3),None,(1.4,3,.95,3),'l1>o10:.25 l2>o20:.2',{1:('sine',.05),2:('sine',.08)},'cho .2 rs .92 rm .5')
 P(D,'Analog Honey',[WF('saw',.8,n=2,det=.35,spr=.8),WF('saw',.75,0,-8,n=2,det=.4,spr=.8)],('lp24',1000,.18,.13,.35),(.4,2,.45,1),(.3,2,.95,1.1),'l1>cut1:.04 whl>cut1:.25',{1:('sine',.3)},'cho .45 rs .6 rm .25')
-P(D,'Frozen Pond',[WT('shard',.4,.7,uni=4,det=.3,spr=1),WF('sine',.7,-12)],('lp24',2200,.1,0,.3),None,(1.5,3,.95,3.2),'l1>o10:.2 l2>o11:.12',{1:('sine',.04),2:('sine',.09)},'cho .3 dm .15 dt .7 df .5 rs .92 rm .5')
+P(D,'Frozen Pond',[WT('shard',.4,.7,uni=4,det=.3,spr=1),WF('sine',.7,-12)],('lp24',2200,.1,0,.3),None,(1.5,3,.95,3.2),'l1>o10:.2 l2>o11:.24',{1:('sine',.04),2:('sine',.09)},'cho .3 dm .15 dt .7 df .5 rs .92 rm .5')
 P(D,'High Shelf',[WF('saw',.75,n=6,det=.4,spr=1),WF('saw',.6,12,n=4,det=.4,spr=1)],('hp12',380,.2,0,.3),None,(.6,2,.95,1.8),'l1>cut1:.06 whl>cut1:.15',{1:('sine',.12)},'cho .25 rs .8 rm .42')
 
 # ---------------------------------------------------------------- Keys
@@ -223,7 +226,7 @@ P(A,'Deep Sea Cells',[WT('peak',.3,.75,-12,uni=4,spr=1),WF('ping',.3,12,warp=.5)
 P(A,'Radio Pollen',[WT('shard',.5,.6,12,noisy=.45),WF('geiger',.35,warp=.6)],('bp12',2200,.3,0,.2),None,(1,2,1,2.5),'l1>o10:.5 l2>cut1:.15 l3>dfa:.2',{1:('sh',.8),2:('sine',.13),3:('sine',.1)},'dm .35 dt .5 df .55 rs .85 rm .45',df=('ring',.5,.4))
 P(A,'Cathedral Dust',[WT('draw',.6,.65,uni=5,det=.35,spr=1),PT(.5,.7,12,n=8,len=.95,jit=.6)],('lp24',2800,.05,0,.2),None,(2.5,2,1,5),'l1>o10:.3 l2>o20:.3',{1:('sine',.03),2:('sine',.045)},'cho .2 rs 1 rm .6')
 P(A,'Swarm Arrival',[WF('saw',.75,-12,n=8,det=.85,spr=1),WF('saw',.55,0,n=8,det=.9,spr=1)],('bp24',600,.3,.2,.2),(4,4,.6,3),(2,2,1,3),'l1>pit:.12 l2>pit:.09 l3>cut1:.08',{1:('sh',3),2:('sine',.4),3:('sine',.1)},'rs .85 rm .4')
-P(A,'Aurora Lines',[WT('glass',.5,.7,12,spec=.6,uni=5,spr=1),WT('glass',.3,.65,0,trav=.62,uni=3,spr=1)],('lp24',5000,.25,0,.3),None,(1.8,2,1,4),'l1>cut1:.12 l2>o11:.15',{1:('sine',.07),2:('sine',.05)},'cho .4 dm .25 dt .75 df .55 rs .95 rm .52')
+P(A,'Aurora Lines',[WT('glass',.5,.7,12,spec=.6,uni=5,spr=1),WT('glass',.3,.65,0,trav=.62,uni=3,spr=1)],('lp24',5000,.25,0,.3),None,(1.8,2,1,4),'l1>cut1:.12 l2>o11:.26',{1:('sine',.07),2:('sine',.05)},'cho .4 dm .25 dt .75 df .55 rs .95 rm .52')
 P(A,'Space Between',[KN(.2,1.5,.7,-12,d2=.2,r2=.5,uni=3,spr=1),WF('sine',.6,-24)],('lp24',2200,.2,0,.2),None,(2,2,1,4),'l1>o10:.3 l2>o13:.3 l3>cut1:.08',{1:('sine',.06),2:('sine',.043),3:('tri',.09)},'cho .3 rs .95 rm .5')
 
 # ---------------------------------------------------------------- Bewegung (rhythmisch durch LFO und Schleifen)
@@ -289,7 +292,7 @@ P('Motion','Ring Stepper',[WF('saw',.8,n=3,det=.3)],('lp24',3000,.2,0,.3),None,(
 P('Atmo','Pickup Weather',[WF('saw',.6,-12,n=6,det=.5,spr=1),WF('pink',.25,warp=.7)],('lp24',1300,.25,0,.2),None,(1.6,2,1,3.6),'l1>dfa:.2 l2>cut1:.1',{1:('sine',.07),2:('sine',.05)},'dm .3 dt .7 df .5 rs .94 rm .48',df=('drive',.3,.4),modell='quantum')
 
 # ---------------------------------------------------------------- 0.10: Timbre-Seite der Oszillatoren
-def X(o,**k): return {**o,**k}
+def X(o,**k): return {**o,**k}      # Skew .1 statt der Geraetevorgabe .25: die Werksklaenge bleiben so hell wie vor 0.16
 P('Synth','Formant Prism',[X(WT('vowel',.2,.85,spec=.62,uni=2,det=.25),bril=.85,ktrk=.2)],('lp24',9000,.1,0,.3),None,(.01,1.5,.7,.35,.5),'l1>o10:.4 vel>o11:.08',{1:('tri',.22)},'cho .2 dm .2 rm .22')
 P('Lead','Talking Bee',[X(WT('vowel',.1,.9,spec=.58),bril=.6,ktrk=0),WF('saw',.35,-12)],('lp24',6000,.15,0,.3),None,(.006,1,.95,.2,.4),VIB+'whl>o10:.6 e1>o10:.35',V,'dm .22 rm .2',e={1:(.12,.6,.3,.3)},glide=.05,**MONO)
 P('Keys','Eight Bit Parlour',[X(WT('draw',.45,.85),qual=1,fx=4),X(WT('pulse',.3,.5,12),qual=1)],('lp12',6500,.1,.06,.4),(.001,.8,.2,.3,.1),(.002,2,.45,.3,.6),fx='cho .2 rm .14')
@@ -313,9 +316,9 @@ P('Motion','Arp Colony',[WF('saw',.8,n=3,det=.25),WF('sqr',.5,-12)],('lp24',900,
 P('Motion','Swing Factory',[WT('pulse',.35,.85,uni=2,det=.2),WF('sine',.6,-12)],('lp24',1300,.35,.25,.4),(.001,.25,0,.2,.15),(.001,.45,.2,.12,.6),'l1>o10:.3',{1:('sine',.1)},'dm .22 df .4 rm .15',arp=1,arp_oc=2,arp_al=2,arp_pt=7,arp_sw=.62,lfo1_sy=1,lfo1_dv=17,dl_l=7,fx4=8,co_th=-24,**DLY)
 P('Motion','Glass Sequence',[X(RS(.5,.95,q=.62,spread=.54)),WT('glass',.4,.4,12)],('lp24',8000,.05,0,.3),None,(.001,1.6,0,.6,.5),'l1>o10:.2',{1:('tri',.2)},'dm .32 df .55 rm .3',arp=1,arp_oc=3,arp_al=6,arp_pt=9,dl_l=9,fx1=1,ph_mx=.35,ph_fb=.3,**DLY)
 P('Motion','Chord Machine',[WF('saw',.8,n=4,det=.3,spr=1),WF('sqr',.4,-12)],('lp24',1100,.25,.3,.3),(.001,.35,.1,.2,.2),(.001,.5,.25,.12,.5),'whl>cut1:.3',{},'dm .25 df .45 rm .22',arp=1,arp_so=6,arp_pt=8,arp_gt=.55,dl_l=9,fx1=1,ph_rt=.12,ph_mx=.45,**DLY)
-P('Bass','Running Nectar',[WF('saw',.85,-12),WF('sqr',.5,-12,5)],('lpsat24',260,.4,.33,.3),(.001,.2,0,.15,.14),(.001,.5,.5,.08,.5),fx='rm .03',arp=1,arp_pt=2,arp_oc=2,arp_gt=.7,fx1=4,dr_am=.25,dr_mx=.5,fx2=0,**MONO)
+P('Bass','Running Nectar',[WF('saw',.85,-12),WF('sqr',.5,-12,5)],('lpsat24',260,.4,.33,.3),(.001,.2,0,.15,.14),(.001,.5,.5,.08,.5),fx='rm .03',arp=1,arp_pt=2,arp_oc=2,arp_gt=.7,fx1=4,dr_am=0.07,dr_mx=.5,fx2=0,**MONO)
 P('Keys','Tremolo Tines',[KP('epiano',[.3,0,0,0,.3],.85)],a=(.002,2,.3,.35,.6),fx='rm .18',fx1=9,tr_dp=.55,tr_rt=4.8,tr_ph=1,fx2=1,ph_mx=.3,ph_rt=.25,ph_fb=.2)
-P('Lead','Flanged Drone',[WF('saw',.8,n=3,det=.3),WF('saw',.6,-12)],('lp24',3200,.2,.1,.3),(.01,.8,.5,.3),(.005,1,.95,.25,.4),VIB,V,'dm .25 df .4 rm .2',glide=.05,fx1=4,dr_ty=1,dr_am=.35,dr_mx=.6,fx4=2,fl_mx=.45,fl_rt=.12,fl_fb=.6,dl_l=9,**DLY,**MONO)
+P('Lead','Flanged Drone',[WF('saw',.8,n=3,det=.3),WF('saw',.6,-12)],('lp24',3200,.2,.1,.3),(.01,.8,.5,.3),(.005,1,.95,.25,.4),VIB,V,'dm .25 df .4 rm .2',glide=.05,fx1=4,dr_ty=1,dr_am=0.17,dr_mx=.6,fx4=2,fl_mx=.45,fl_rt=.12,fl_fb=.6,dl_l=9,**DLY,**MONO)
 P('Pad','Pulsing Meadow',[WT('draw',.4,.8,uni=3,det=.3,spr=1),WF('saw',.45,n=3,det=.35,spr=1)],('lp24',1500,.2,.08,.3),(1,3,.6,2),(.8,3,.95,2.4),'l1>vca:-.55 l2>cut1:.08',{1:('down',6),2:('sine',.1)},'cho .4 dm .25 df .5 rm .4',lfo1_sy=1,lfo1_dv=7,lfo1_md=1,ch_st=2,rv_md=.4,rv_co=.2,dl_l=9,**DLY)
 # 0.13: Step-Sequencer, Komplex-Modulator, Effekte als Ziel
 SRC.update(kx=18,ped=20,s1=25,s2=26,s3=27); DST.update(bril=36,adec=55,phc=101,dram=112,dly=114,dfb=115,rev=118,sgate=134,kbl=91)
@@ -341,7 +344,7 @@ P('Motion','Polar Sequence',[WT('glass',.3,.85,uni=2,det=.2),WF('tri',.5,-12)],(
 P('Motion','Tape Runner',[X(PT(.2,.9,n=3,len=.4,spread=.1,jit=.1),gatk=.05)],('lp24',5000,.15,0,.3),None,(.001,1,.6,.3,.5),'s1>o10:.6 s2>dly:.5',fx='df .55 rm .2',**SQ([0,0,None,0,-5,None,7,0,0,12,None,0,3,None,-2,0],[1,.6,.8],[.4,.8,.3],p1=[-.5,.3,.9,-.2,.6,-.8,.1],p2=[0,0,0,0,1,0,0,.7]),arp_sw=.56,dl_l=9,**DLY)
 P('Pad','Drawn Weather',[WT('vowel',.4,.8,uni=4,det=.3,spr=1),WF('saw',.4,-12,n=3,det=.3)],('lp24',1500,.25,0,.3),None,(1.1,3,.95,2.6),'kx>cut1:.16 kx>o10:.3 l1>kbl:.5',{1:('sine',.03)},'cho .3 rs .88 rm .4',**KX([.1,.5,.35,.9,.6,.2,.75,.4,.05,.6,.3,.8],[.9,.2,.7,.1,.5],kx_rt=.06,kx_en=.25,kx_sl=.35,kx_bl=.4))
 P('Pluck','Drawn Envelope',[WF('saw',.8,n=2,det=.2),WT('peak',.3,.5,12)],('lp24',300,.35,0,.35),None,(.001,1.8,.0,.5,.5),'kx>cut1:.55',fx='cho .15 dm .22 df .4 rm .22',**KX([1,.35,.6,.2,.45,.1,.25,0],kx_md=2,kx_rt=1.4),dl_l=9,**DLY)
-P('Motion','Phase Garden',[WF('saw',.75,n=4,det=.35,spr=1),WF('sqr',.4,-12)],('lp24',3000,.1,0,.3),None,(.02,1,1,.6,.4),'kx>phc:.6 vel>dram:.2',fx='rm .25 dm .2 df .45',**KX([.1,.9,.3,.7,.2,1,.5,.6],kx_md=1,kx_sy=1,kx_dv=17,kx_sl=.25),fx1=1,ph_dp=0,ph_fb=.65,ph_mx=.5,ph_st=2,fx4=4,dr_am=.2,dr_mx=.4,dl_l=9,**DLY)
+P('Motion','Phase Garden',[WF('saw',.75,n=4,det=.35,spr=1),WF('sqr',.4,-12)],('lp24',3000,.1,0,.3),None,(.02,1,1,.6,.4),'kx>phc:.6 vel>dram:.2',fx='rm .25 dm .2 df .45',**KX([.1,.9,.3,.7,.2,1,.5,.6],kx_md=1,kx_sy=1,kx_dv=17,kx_sl=.25),fx1=1,ph_dp=0,ph_fb=.65,ph_mx=.5,ph_st=2,fx4=4,dr_am=0.05,dr_mx=.4,dl_l=9,**DLY)
 P('Lead','Pedal Hall',[WF('saw',.8,n=2,det=.2),WF('saw',.5,-12)],('lp24',2600,.2,.12,.35),(.002,.7,.4,.3,.12),(.004,1,.95,.25,.4),VIB+'ped>rev:.45 ped>dfb:.3 at>cut1:.15',V,'cho .15 dm .2 df .35 rm .1',glide=.05,dl_l=9,**DLY,**MONO)
 P('Drums & FX','Sequenced Kit',[X(WF('sine',.95,-24),rst=1),WF('white',.4,warp=.7)],('lp24',9000,.1,0,0),None,(.001,.35,0,.1,.4),'e1>pit:.55 s1>o2lvl:.8 s2>adec:.35',e={1:(.001,.12,0,.1)},fx='dm .08 df .3 rm .08',**SQ([0,24,19,24,0,24,0,24,0,24,19,24,0,0,19,22],[1,.45,.8,.45],[1],p1=[-.5,1,.6,1,-.5,1,-.5,1,-.5,1,.7,1,-.5,-.5,.7,1],p2=[.3,-1,-.2,-1,.3,-.9,.2,-.6]),dl_l=7,**DLY)
 exec(compile(open(os.path.join(H,'klaenge2.py'),encoding='utf8').read(),'klaenge2.py','exec'))
