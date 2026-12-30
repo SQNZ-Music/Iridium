@@ -114,7 +114,7 @@ Je Abschnitt 36 kurze Töne: sechs Stellungen des Modulationsrads mal sechs Velo
 
 Osmia 0.9 trifft die Filtermodelle, Ring Mod und die Kammfilter meist auf 0,2 dB, solange die Resonanz nicht ganz aufgedreht ist. PNP, Tube und Diode liegen meist unter 1 dB. PickUp, Crunch und Cuff sind bei hohem Amount nur ähnlich. Ungenau: volle Resonanz (bis 5 dB, Largo oberhalb 9 kHz mehr), Cutoff unter 100 Hz, Comb + ganz oben mit voller Rückkopplung. Nicht gemessen: Modelle mit 12 dB, Hoch- und Bandpass, die Filtertypen im Digital Former. Nachrechnen: `Skripte/mess5.cpp` und `Skripte/cmp5.py`.
 
-### Messung 6 und 7: Timbre-Seite und Effekte (Messung 6 ausgewertet, 7 vorbereitet)
+### Messung 6 und 7: Timbre-Seite und Effekte (beide ausgewertet)
 
 Messung 6 ruft Set 6, Platz 1 bis 10 auf, Messung 7 die Plätze 11 bis 20. Gesteuert wird mit Modulationsrad, Velocity und Aftertouch. In 6-01 bis 6-09 liegen je drei Varianten auf den drei Oszillatoren, Rad und Velocity wählen aus, Aftertouch fährt den Regler. Alle Schritte stehen in `Skripte/mess67.json` (Abschnitt, Sekunde, Dauer, Note, Rad, Velocity, Aftertouch).
 
@@ -158,6 +158,27 @@ Messung 6 ruft Set 6, Platz 1 bis 10 auf, Messung 7 die Plätze 11 bis 20. Geste
 
 Osmia 0.16 folgt der Aufnahme bei Timbre-Modi, Skew, F0 Boost, HiCut, Q Curve und Brilliance im Mittel auf 0,1 bis 0,7 dB je Teilton. Beim Exciter stimmen Pegel und Dauer, das Rauschen selbst ist ein anderes. Der Drive-Effekt weicht bei vollem Amount in den leisen geraden Teiltönen stark ab, der Pegel stimmt auf wenige Zehntel. Spectrum unter der Mitte ist nicht gemessen. Nachrechnen: `Skripte/mess6.cpp` und `Skripte/cmp6.py`.
 
+**Ergebnis Messung 7** (x = Reglerstellung am Gerät, 0 bis 1)
+
+| Größe | Gesetz |
+|---|---|
+| EQ | Kuhschwänze und Glocken als übliche Biquads, Gain ±20 dB linear, passt auf 0,05 dB. Low 50 · 10^x Hz, Mid 1 und 2 200 · 35^x Hz, High etwa 1200 · 15^x Hz. Q 0,10 / 0,63 / 1,75 / 6,0 bei x = 0,2 / 0,5 / 0,7 / 0,9 |
+| EQ Dry/Wet | staucht die Gains in dB, mischt nicht |
+| Dry/Wet bei Phaser, Flanger, Delay | gleiche Leistung: cos und sin von x · 90° |
+| Delay-Zeit | 28,8 ms bei x = 0,12, vermutlich 2 s · x² |
+| Delay Feedback | x² |
+| Delay LowCut, HighCut | je 6 dB, vor der Rückkopplung; 0,3 ergibt etwa 630 Hz, 0,5 etwa 2,7 kHz |
+| Reverb Time, Nachhall | 0,57 / 1,06 / 2,06 / 3,9 / 8,8 s bei x = 0 / 0,25 / 0,50 / 0,71 / 0,87 |
+| Reverb Color | Mitte: in allen Lagen gleich lang. Links bei 2 s: 14 kHz nur 0,7 s. Rechts: 250 Hz nur 0,7 s |
+| Phaser 1 (Dual) | je zwei Stufen ein Allpass 2. Ordnung mit fester Bandbreite 1447 Hz, Polfrequenz 470 Hz bei Center 0,5. Depth zieht nur nach oben, 10,8 Oktaven bei voller Tiefe |
+| Phaser 2 (Spread) | Allpässe 1. Ordnung, tiefster Punkt 56 Hz bei Center 0,25, 5,4 Oktaven bei voller Tiefe; Stufen 0,25 Oktaven auseinander, links und rechts gegenläufig |
+| Phaser Speed, Feedback | 5 Hz · x², Feedback 2x − 1 |
+| Flanger | 2,27 ms bei Delay 0,3; bei voller Tiefe Dreieck von 0 bis 13 ms |
+| Chorus | Hub ±21 ms · Depth³, Delay 18 ms bei 0,3, Speed 20 Hz · x² |
+| Tremolo | Verstärkung (1 − Depth · LFO)², Speed 40 Hz · x² |
+
+Osmia 0.17 folgt der Aufnahme beim EQ, bei den Nachhallzeiten, beim Echoverlauf und bei den Kerben des Phasers eng. Beim Kompressor kam die Fernsteuerung des Threshold nicht an, er ist nicht gemessen. Von Delay-Zeit und den Delay-Filtern gibt es je nur einen Messpunkt. Beim Flanger ist der Weg von Depth zwischen 0 und 1 offen. Nachrechnen: `Skripte/mess7.cpp`.
+
 ## Noch geschätzt
 
-Attack und Decay des Exciters, Resonator mit Sample als Anreger, Wavetable-Modi außer Normal, Noisy, Drive-Kurven außer PNP im Effekt, alle übrigen Effekte (Messung 7).
+Attack und Decay des Exciters, Resonator mit Sample als Anreger, Wavetable-Modi außer Normal, Noisy, Drive-Kurven außer PNP im Effekt, der Kompressor, die Modulation des Halls.

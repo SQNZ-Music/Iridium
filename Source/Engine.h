@@ -47,7 +47,7 @@ enum P
     pSeqN = pArpS1 + 16, pSeqDir, pSeqReset, pSeqScale, pSeqRoot,
     pKxRate, pKxSync, pKxDiv, pKxBlend, pKxWarp, pKxAmt, pKxEntropy, pKxSlew, pKxMode, pKxPhase, pKxDelay, pKxEnv, pKxNA, pKxNB,
     pCtl0, pLyMode = pCtl0 + kSlots * 2, pLyCtl, pLyLo1, pLyHi1, pLyLo2, pLyHi2, pLyVoc1, pLyVoc2, pLyVol1, pLyPan1, pLyTr1, pLyVol2, pLyPan2, pLyTr2,      // gelten fuer das ganze Instrument, nicht je Layer
-    pDrGain,
+    pDrGain, pPhModel, pPhQ, pPhShape,
     pMaster, pPatch,               // pCtl0: je Slot Controller und dessen Staerke
     kParams
 };
@@ -237,20 +237,20 @@ if (e == 0) { f (s + "v", n + " Velocity", 0, 1, 0);  f (s + "m", n + " Amount",
         c ("voice", "Voice Mode", { "Poly 16", "Mono Legato" }, 0);  f ("glide", "Glide", 0, 2, 0, 0.2f, "s");  i ("pbr", "Pitchbend Range", -24, 24, 12);  f ("pvar", "PitchVar", 0, 1, 0.17f);
         c ("gl_ty", "Glide Type", { "Onset", "Legato" }, 0);  i ("uni", "Unisono", 1, 8, 1);  f ("uni_dt", "Uni Detune", 0, 1, 0.3f);  f ("uni_pn", "Uni Pan", 0, 1, 0.5f);  f ("uni_dl", "Uni Delay", 0, 1, 0);
         f ("cho", "Chorus", 0, 1, 0);
-        f ("dt", "Delay Time", 0.02f, 1.5f, 0.38f, 0.4f, "s");  f ("df", "Delay Feedback", 0, 0.95f, 0.35f);  f ("dm", "Delay Mix", 0, 1, 0);
+        f ("dt", "Delay Time", 0.001f, 2, 0.38f, 0.4f, "s");  f ("df", "Delay Feedback", 0, 0.95f, 0.35f);  f ("dm", "Delay Mix", 0, 1, 0);
         f ("rs", "Reverb Size", 0, 1, 0.6f);  f ("rm", "Reverb Mix", 0, 1, 0.15f);
         for (int k = 1; k <= 5; ++k) c ("fx" + S (k), "Effect " + S (k), fxNames(), k == 1 ? fxChorus : k == 2 ? fxDelay : k == 3 ? fxReverb : fxOff);
         c ("fxrt", "Effect Routing", { "5 seriell", "2 + 3", "1 + 4", "1 + 2 + 2", "1 + 1 + 3", "1 > 2 + 2", "3 > 1 + 1" }, 0);  for (int k = 1; k <= 3; ++k) f ("lane" + S (k), "Lane " + S (k) + " Level", 0, 1, 1);
-        f ("ch_rt", "Chorus Speed", 0.02f, 8, 0.55f, 0.8f, "Hz");  f ("ch_dp", "Chorus Depth", 0, 1, 0.4f);  f ("ch_dl", "Chorus Delay", 1, 50, 12, 12, "ms");  f ("ch_fb", "Chorus Feedback", 0, 0.9f, 0);  c ("ch_st", "Chorus Stages", { "2", "4", "6", "8" }, 0);
-        f ("fl_mx", "Flanger Mix", 0, 1, 0.5f);  f ("fl_rt", "Flanger Speed", 0.01f, 8, 0.2f, 0.5f, "Hz");  f ("fl_dp", "Flanger Depth", 0, 1, 0.7f);  f ("fl_dl", "Flanger Delay", 0.1f, 15, 2.5f, 3, "ms");  f ("fl_fb", "Flanger Feedback", -0.97f, 0.97f, 0.5f);  f ("fl_ph", "Flanger Phase Diff", 0, 1, 0.5f);
-        f ("ph_mx", "Phaser Mix", 0, 1, 0.5f);  f ("ph_rt", "Phaser Speed", 0.01f, 10, 0.3f, 0.6f, "Hz");  f ("ph_dp", "Phaser Depth", 0, 1, 0.5f);  f ("ph_fb", "Phaser Feedback", 0, 1, 0.5f);  f ("ph_fq", "Phaser Center", 0, 1, 0.5f);  f ("ph_ph", "Phaser Phase Diff", 0, 1, 0.5f);  c ("ph_st", "Phaser Stages", { "2", "4", "8", "12", "16" }, 2);
+        f ("ch_rt", "Chorus Speed", 0.02f, 20, 0.55f, 0.8f, "Hz");  f ("ch_dp", "Chorus Depth", 0, 1, 0.4f);  f ("ch_dl", "Chorus Delay", 1, 50, 12, 12, "ms");  f ("ch_fb", "Chorus Feedback", 0, 0.9f, 0);  c ("ch_st", "Chorus Stages", { "2", "4", "6", "8" }, 0);
+        f ("fl_mx", "Flanger Mix", 0, 1, 0.5f);  f ("fl_rt", "Flanger Speed", 0.01f, 8, 0.2f, 0.5f, "Hz");  f ("fl_dp", "Flanger Depth", 0, 1, 0.7f);  f ("fl_dl", "Flanger Delay", 0.1f, 25, 2.5f, 3, "ms");  f ("fl_fb", "Flanger Feedback", -0.97f, 0.97f, 0.5f);  f ("fl_ph", "Flanger Phase Diff", 0, 1, 0.5f);
+        f ("ph_mx", "Phaser Mix", 0, 1, 0.5f);  f ("ph_rt", "Phaser Speed", 0.01f, 10, 0.3f, 0.6f, "Hz");  f ("ph_dp", "Phaser Depth", 0, 1, 0.5f);  f ("ph_fb", "Phaser Feedback", -1, 1, 0.5f);  f ("ph_fq", "Phaser Center", 0, 1, 0.5f);  f ("ph_ph", "Phaser Phase Diff", 0, 1, 0.5f);  c ("ph_st", "Phaser Stages", { "2", "4", "8", "12", "16" }, 2);
         c ("dr_ty", "Drive Type", driveNames(), 1);  f ("dr_am", "Drive Amount", 0, 1, 0.4f);  f ("dr_tn", "Drive Tone", 0, 1, 0.8f);  f ("dr_mx", "Drive Mix", 0, 1, 1);
-        c ("dl_sy", "Delay Sync", { "Off", "On" }, 0);  c ("dl_l", "Delay Left Synced", divNames (18), 9);  c ("dl_r", "Delay Right Synced", divNames (18), 7);  f ("dl_t2", "Delay Time R", 0.02f, 1.5f, 0.5f, 0.4f, "s");  c ("dl_lk", "Delay LR Linked", { "Off", "On" }, 1);  f ("dl_pp", "Delay PingPong", 0, 1, 1);  f ("dl_lo", "Delay Low Cut", 0, 1, 0);  f ("dl_hi", "Delay High Cut", 0, 1, 0);
+        c ("dl_sy", "Delay Sync", { "Off", "On" }, 0);  c ("dl_l", "Delay Left Synced", divNames (18), 9);  c ("dl_r", "Delay Right Synced", divNames (18), 7);  f ("dl_t2", "Delay Time R", 0.001f, 2, 0.5f, 0.4f, "s");  c ("dl_lk", "Delay LR Linked", { "Off", "On" }, 1);  f ("dl_pp", "Delay PingPong", 0, 1, 1);  f ("dl_lo", "Delay Low Cut", 0, 1, 0);  f ("dl_hi", "Delay High Cut", 0, 1, 0);
         f ("rv_pd", "Reverb Predelay", 0, 0.25f, 0, 0.05f, "s");  f ("rv_co", "Reverb Color", -1, 1, 0);  f ("rv_mr", "Reverb Mod Rate", 0.05f, 5, 0.6f, 0.8f, "Hz");  f ("rv_md", "Reverb Mod Depth", 0, 1, 0);
-        f ("eq_lf", "EQ Low Freq", 30, 600, 120, 140, "Hz ");  f ("eq_lg", "EQ Low Gain", -18, 18, 0, 0, "dB");  for (int k = 1; k <= 2; ++k) { f ("eq_f" + S (k), "EQ Mid " + S (k) + " Freq", 100, 12000, k == 1 ? 500.0f : 2500.0f, 1000, "Hz ");  f ("eq_g" + S (k), "EQ Mid " + S (k) + " Gain", -18, 18, 0, 0, "dB");  f ("eq_q" + S (k), "EQ Mid " + S (k) + " Q", 0.3f, 10, 1, 1.5f, "Q"); }
-        f ("eq_hf", "EQ High Freq", 1500, 16000, 6000, 6000, "Hz ");  f ("eq_hg", "EQ High Gain", -18, 18, 0, 0, "dB");
+        f ("eq_lf", "EQ Low Freq", 30, 600, 120, 140, "Hz ");  f ("eq_lg", "EQ Low Gain", -20, 20, 0, 0, "dB");  for (int k = 1; k <= 2; ++k) { f ("eq_f" + S (k), "EQ Mid " + S (k) + " Freq", 100, 12000, k == 1 ? 500.0f : 2500.0f, 1000, "Hz ");  f ("eq_g" + S (k), "EQ Mid " + S (k) + " Gain", -20, 20, 0, 0, "dB");  f ("eq_q" + S (k), "EQ Mid " + S (k) + " Q", 0.3f, 10, 1, 1.5f, "Q"); }
+        f ("eq_hf", "EQ High Freq", 1500, 16000, 6000, 6000, "Hz ");  f ("eq_hg", "EQ High Gain", -20, 20, 0, 0, "dB");
         f ("co_th", "Compressor Threshold", -48, 0, -20, 0, "dB");  f ("co_ra", "Compressor Ratio", 1, 20, 3, 4, ": 1");  f ("co_at", "Compressor Attack", 0.1f, 200, 8, 15, "ms");  f ("co_re", "Compressor Release", 5, 2000, 150, 200, "ms");  f ("co_out", "Compressor Gain", -12, 24, 0, 0, "dB");  c ("co_au", "Compressor Auto Gain", { "Off", "On" }, 1);
-        f ("tr_dp", "Tremolo Depth", 0, 1, 0.6f);  f ("tr_rt", "Tremolo Speed", 0.05f, 20, 5, 4, "Hz");  c ("tr_sy", "Tremolo Sync", { "Off", "On" }, 0);  c ("tr_dv", "Tremolo Speed Ratio", divNames (28), 7);  c ("tr_sh", "Tremolo Shape", { "Sine", "Triangle", "Square" }, 0);  f ("tr_ph", "Tremolo Phase Diff", 0, 1, 0);  f ("tr_sm", "Tremolo Smooth", 0, 1, 0.1f);
+        f ("tr_dp", "Tremolo Depth", 0, 1, 0.6f);  f ("tr_rt", "Tremolo Speed", 0.05f, 40, 5, 4, "Hz");  c ("tr_sy", "Tremolo Sync", { "Off", "On" }, 0);  c ("tr_dv", "Tremolo Speed Ratio", divNames (28), 7);  c ("tr_sh", "Tremolo Shape", { "Sine", "Triangle", "Square" }, 0);  f ("tr_ph", "Tremolo Phase Diff", 0, 1, 0);  f ("tr_sm", "Tremolo Smooth", 0, 1, 0.1f);
         f ("bpm", "Tempo", 40, 300, 120, 120, "BPM");  c ("arp", "Autoplay Mode", { "Off", "Arpeggiator", "Sequencer", "Param Seq" }, 0);  c ("arp_la", "Arp Latch", { "Off", "On" }, 0);  c ("arp_ln", "Arp Step Length", divNames (16), 4);  f ("arp_gt", "Arp Gate", 0.05f, 1, 0.8f);  f ("arp_sw", "Arp Swing", 0.05f, 0.95f, 0.5f);
         { Names n; for (int k = 1; k <= 16; ++k) n.push_back (S (k)); n.push_back ("Eigenes"); c ("arp_pt", "Arp Pattern", n, 0); }  i ("arp_st", "Arp Pattern Steps", 1, 16, 16);  i ("arp_rs", "Arp Reset", 0, 64, 0);
         c ("arp_al", "Arp Algorithm", { "Up", "Down", "Up ^ Down", "Up - Down", "Down v Up", "Down - Up", "Random" }, 0);  i ("arp_oc", "Arp Octaves", 1, 10, 1);  c ("arp_so", "Arp Sort Order", { "As Played", "Reversed", "Key Lo>Hi", "Key Hi>Lo", "Vel Lo>Hi", "Vel Hi>Lo", "Chord" }, 2);  c ("arp_ve", "Arp Velocity", { "Each Note", "First Note", "Last Note" }, 0);
@@ -262,7 +262,7 @@ if (e == 0) { f (s + "v", n + " Velocity", 0, 1, 0);  f (s + "m", n + " Amount",
         for (int s = 1; s <= kSlots; ++s) { auto id = "mod" + S (s) + "_"; auto n = "Mod " + S (s); c (id + "ctl", n + " Controller", src, 0);  f (id + "cam", n + " Control Amount", -1, 1, 0); }
         c ("ly_mode", "Layer Mode", { "Single", "Layered", "Split" }, 0);  c ("ly_ctl", "Layer Controller", { "Both", "Layer 1", "Layer 2" }, 0);  i ("ly_lo1", "Layer 1 Min Key", 0, 127, 0);  i ("ly_hi1", "Layer 1 Max Key", 0, 127, 59);  i ("ly_lo2", "Layer 2 Min Key", 0, 127, 60);  i ("ly_hi2", "Layer 2 Max Key", 0, 127, 127);
         i ("ly_vc1", "Layer 1 Voices", 1, 16, 16);  i ("ly_vc2", "Layer 2 Voices", 1, 16, 16);  for (int k = 1; k <= 2; ++k) { f ("ly_vol" + S (k), "Layer " + S (k) + " Volume", -48, 6, 0, -9, "dB");  f ("ly_pan" + S (k), "Layer " + S (k) + " Pan", -1, 1, 0);  i ("ly_tr" + S (k), "Layer " + S (k) + " Transpose", -36, 36, 0); }
-        f ("dr_gn", "Drive Gain", -20, 20, 0, 0, "dB");
+        f ("dr_gn", "Drive Gain", -20, 20, 0, 0, "dB");  c ("ph_md", "Phaser Model", { "Classic", "Dual", "Spread" }, 0);  f ("ph_q", "Phaser Width", 0, 1, 0.5f);  c ("ph_sh", "Phaser Shape", { "Sine", "Triangle" }, 0);
         f ("vol", "Master Volume", -40, 6, -6, 0, "dB");  f ("plvl", "Preset Level", -24, 24, 0, 0, "dB");      // Master gehoert dem Spieler, Preset Level dem Klang
         return d;
     }();
@@ -501,6 +501,7 @@ struct Svf
     }
 };
 
+inline float cutKnob (float x) { return std::exp2 (14.05f - x * (0.42f + 9.2f * x)); }                      // HighCut, gemessen an Resonator und Delay
 constexpr float kUnit = 0.504f;                                // Amplitude eines Saegezahns bei vollem Pegel, Bezug aller Messungen
 // Drive-Kurven des Digital Formers, an einem Saegezahn vermessen. PNP, Tube, Diode und Cuff treffen die Aufnahme gut, PickUp und Crunch bei hohem Amount nur ungefaehr.
 inline float driveCurve (int model, float amount, float x)
@@ -729,7 +730,7 @@ public:
     static float stretchBase (float s) { return 1 + 0.5f * s * s * s; }
     // Stiffness: die Abweichung waechst mit n^2, links nach unten und mit einem Versatz ab dem zweiten Teilton
     static float partialPos (float n, float s, float base, int mode) { if (n < 1.5f || std::abs (s) < 0.004f) return n; if (mode == 0) return 1 + (n - 1) * std::pow (base, n); const float c = 1.885e-4f * s * s * (n * n - 1); return s > 0 ? n * (1 + c) : n * (1 - c - 0.024f * s); }
-    static float cutHz (float x) { return std::exp2 (14.05f - x * (0.42f + 9.2f * x)); }
+    static float cutHz (float x) { return cutKnob (x); }
     // Abklingen in dB/s: Q legt den ersten Teilton fest, Q Curve den Zuwachs nach oben (1 = alle gleich)
     static float dampRate (float q) { const float d = 0.68f - q; return 5.2f * std::exp (d * (11.75f + d * (10.2f + d * -1.0f))); }
     static float qCurve (float c) { return 1.04f * (1 - c) * (1 + c * (1.053f * c - 1.863f)); }
@@ -752,6 +753,21 @@ public:
 // Reglerstellungen aus Versionen vor 0.16 auf die gemessenen Gesetze umrechnen: Spectrum, FX-Drive der Wavetable, Drive-Effekt
 inline float oldSpectrum (float x) { const float w = 2 * x - 1; return std::abs (w) < 1e-6f ? 0.5f : 0.5f + 0.5f * std::copysign (std::cbrt (std::abs (w) * 0.5f), w); }
 inline float oldWaveDrive (float m) { return m < 0.02f ? m : std::clamp (0.4f + 0.2f * std::log ((1 + 14 * m * m) / 3.17f) / 1.526f, 0.05f, 1.0f); }
+// Dasselbe fuer die Effekte aus Versionen vor 0.17. Zahlen: alte Voreinstellung und Umrechnung
+inline float mixOf (float ratio) { return 2 / kPi * std::atan (ratio); }                                  // Dry/Wet bei gleicher Leistung aus dem Verhaeltnis Effekt zu Original
+inline float oldFade (float m) { return m > 0.999f ? 1 : mixOf (m / (1 - m)); }
+inline float delayLow (float x) { return 7000 * x * x; }
+inline float reverbTime (float x) { static const float X[6] = { 0, 0.252f, 0.504f, 0.709f, 0.866f, 1 }, T[6] = { 0.565f, 1.06f, 2.06f, 3.91f, 8.8f, 24 }; int i = 0; while (i < 4 && x > X[i + 1]) ++i; return T[i] * std::pow (T[i + 1] / T[i], std::clamp ((x - X[i]) / (X[i + 1] - X[i]), 0.0f, 1.0f)); }
+inline float oldReverb (float s) { const float t = 3 * 0.0507f / -std::log10 (0.7f + 0.285f * s); float a = 0, b = 1; for (int i = 0; i < 20; ++i) { const float m = (a + b) / 2; (reverbTime (m) < t ? a : b) = m; } return a; }
+struct OldFx { const char* id; float def; float (*f) (float); };
+inline const std::vector<OldFx>& oldEffects()
+{
+    static const std::vector<OldFx> v {
+        { "cho", 0, [] (float x) { return mixOf (0.8f * x); } }, { "ch_dp", 0.4f, [] (float x) { return std::cbrt (x / 2.1f); } }, { "dm", 0, [] (float x) { return mixOf (x); } },
+        { "dl_lo", 0, [] (float x) { return x < 0.001f ? 0 : std::sqrt (20 * std::exp2 (6 * x) / 7000); } }, { "dl_hi", 0, [] (float x) { return x < 0.001f ? 0 : (std::sqrt (0.1764f + 36.8f * std::max (0.0f, 14.05f - std::log2 (18000 * std::exp2 (-6 * x)))) - 0.42f) / 18.4f; } },
+        { "rs", 0.6f, oldReverb }, { "rv_co", 0, [] (float x) { return x <= 0 ? -0.65f + 0.35f * x : -0.65f + 1.4f * x; } }, { "tr_dp", 0.6f, [] (float x) { return 1 - std::sqrt (std::max (0.0f, 1 - x)); } }, { "ph_mx", 0.5f, oldFade }, { "fl_mx", 0.5f, oldFade } };
+    return v;
+}
 inline float oldSkew (float s) { return s < 0.25f ? 0.4f * s : 0.1f + (s - 0.25f) * 1.2f; }
 inline float oldDriveAmount (float a) { return std::min (a, std::max (0.05f, a - 0.18f)); }
 // Resonance, gemessen: der Regler laeuft ueber y = 1 - (1 - s)^2, Modulation zaehlt auf y, und y bestimmt die Daempfung k.

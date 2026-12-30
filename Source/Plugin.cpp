@@ -228,6 +228,7 @@ void OsmiaProcessor::readSound (const XmlElement& xml)
         for (int o = 1; o <= osmia::kOscs; ++o) { const auto id = "osc" + String (o) + "_"; if ((int) v[id + "mode"] == 3) { auto& k = v.try_emplace (id + "skew", 0.25f).first->second; k = osmia::oldSkew (k); } if (v.count (id + "m1") == 0 || (v.count (id + "mode") && (int) v[id + "mode"] != 0)) continue; v[id + "m1"] = osmia::oldSpectrum (v[id + "m1"]); if ((int) v[id + "fx"] == 0 && v.count (id + "m2")) v[id + "m2"] = osmia::oldWaveDrive (v[id + "m2"]); }
         if (v.count ("dr_am")) v["dr_am"] = osmia::oldDriveAmount (v["dr_am"]);
     }
+    if (v.count ("ph_md") == 0) for (auto& q : osmia::oldEffects()) { auto& z = v.try_emplace (q.id, q.def).first->second; z = q.f (z); }      // vor 0.17: Effekte umrechnen
     if (auto* k = x->getChildByName ("KERNEL")) readKernel (ValueTree::fromXml (*k));
     else for (int o = 0; o < osmia::kOscs; ++o)               // Klang aus 0.7: alter Kernel
     {
@@ -438,6 +439,10 @@ void OsmiaProcessor::readTree (ValueTree t)
         auto conv = [&] (const String& id, float (*f) (float)) { if (auto q = t.getChildWithProperty ("id", id); q.isValid()) q.setProperty ("value", (double) f ((float) (double) q["value"]), nullptr); };
         for (int o = 1; o <= osmia::kOscs; ++o) { const auto id = "osc" + String (o) + "_"; const int md = (int) t.getChildWithProperty ("id", id + "mode")["value"]; if (md == 3) conv (id + "skew", osmia::oldSkew); if (md != 0) continue; conv (id + "m1", osmia::oldSpectrum); if ((int) t.getChildWithProperty ("id", id + "fx")["value"] == 0) conv (id + "m2", osmia::oldWaveDrive); }
         conv ("dr_am", osmia::oldDriveAmount);
+    }
+    if (! t.getChildWithProperty ("id", "ph_md").isValid()) for (auto& q : osmia::oldEffects())      // vor 0.17: Effekte umrechnen
+    {
+        auto z = t.getChildWithProperty ("id", q.id); if (! z.isValid()) { z = ValueTree ("PARAM", { { "id", q.id }, { "value", q.def } }); t.appendChild (z, nullptr); } z.setProperty ("value", (double) q.f ((float) (double) z["value"]), nullptr);
     }
     state.replaceState (t);
 }

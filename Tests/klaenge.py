@@ -32,6 +32,21 @@ def weg(r,modell=None):
     for i in range(5,16):
         if KY[i]>=k>=KY[i+1]: return (i+(log(KY[i])-log(k))/(log(KY[i])-log(KY[i+1])))/16
     return 0
+NEU17=False      # erst ab klaenge3.py sind die Effektregler in den gemessenen Gesetzen notiert, aeltere werden umgerechnet wie in Engine.h (oldEffects)
+def _rt(x):
+    X=[0,.252,.504,.709,.866,1]; T=[.565,1.06,2.06,3.91,8.8,24]; i=0
+    while i<4 and x>X[i+1]: i+=1
+    return T[i]*(T[i+1]/T[i])**max(0,min(1,(x-X[i])/(X[i+1]-X[i])))
+def _ors(s):
+    t=.1521/-math.log10(.7+.285*s); a,b=0,1
+    for _ in range(20):
+        m=(a+b)/2
+        if _rt(m)<t: a=m
+        else: b=m
+    return a
+def fx17(v):
+    mix=lambda r:2/math.pi*math.atan(r); fade=lambda m:1 if m>.999 else mix(m/(1-m))
+    for k,d,f in(('cho',0,lambda x:mix(.8*x)),('ch_dp',.4,lambda x:(x/2.1)**(1/3)),('dm',0,mix),('dl_lo',0,lambda x:0 if x<.001 else math.sqrt(20*2**(6*x)/7000)),('dl_hi',0,lambda x:0 if x<.001 else (math.sqrt(.1764+36.8*max(0,14.05-math.log2(18000*2**(-6*x))))-.42)/18.4),('rs',.6,_ors),('rv_co',0,lambda x:-.65+.35*x if x<=0 else -.65+1.4*x),('tr_dp',.6,lambda x:1-math.sqrt(max(0,1-x))),('ph_mx',.5,fade),('fl_mx',.5,fade)): v[k]=round(f(v.get(k,d)),4)
 ALL=[]
 FERTIG={'Peak Bass','Sync Lead','Kernel Keys','Glass Horizon','Particle Cloud','Struck Metal','Wide Saws','Shard Sequence','Twin Peaks Pad','Comb Strings'}
 def P(cat,name,osc,f=('lp24',19912,.0,0,.3),fe=None,a=(.005,.6,.8,.3,.65),m='',l={},fx='',mono=0,modell=None,f2=None,df=None,e={},**x):
@@ -88,6 +103,7 @@ def P(cat,name,osc,f=('lp24',19912,.0,0,.3),fe=None,a=(.005,.6,.8,.3,.65),m='',l
     for q,r in neu.items(): v[q]=1-(1-weg(r,modell if q=='res1' else None))**.5
     if cat=='Bass':                                    # auf tiefen Tasten soll der Grundton hoerbar sein, nicht eine Oktave darunter
         for i in range(len(osc)): v[f'osc{i+1}_semi']+=12
+    if not NEU17: fx17(v)
     ALL.append((cat,name,v))
 MONO=dict(mono=1)
 
@@ -348,6 +364,7 @@ P('Motion','Phase Garden',[WF('saw',.75,n=4,det=.35,spr=1),WF('sqr',.4,-12)],('l
 P('Lead','Pedal Hall',[WF('saw',.8,n=2,det=.2),WF('saw',.5,-12)],('lp24',2600,.2,.12,.35),(.002,.7,.4,.3,.12),(.004,1,.95,.25,.4),VIB+'ped>rev:.45 ped>dfb:.3 at>cut1:.15',V,'cho .15 dm .2 df .35 rm .1',glide=.05,dl_l=9,**DLY,**MONO)
 P('Drums & FX','Sequenced Kit',[X(WF('sine',.95,-24),rst=1),WF('white',.4,warp=.7)],('lp24',9000,.1,0,0),None,(.001,.35,0,.1,.4),'e1>pit:.55 s1>o2lvl:.8 s2>adec:.35',e={1:(.001,.12,0,.1)},fx='dm .08 df .3 rm .08',**SQ([0,24,19,24,0,24,0,24,0,24,19,24,0,0,19,22],[1,.45,.8,.45],[1],p1=[-.5,1,.6,1,-.5,1,-.5,1,-.5,1,.7,1,-.5,-.5,.7,1],p2=[.3,-1,-.2,-1,.3,-.9,.2,-.6]),dl_l=7,**DLY)
 exec(compile(open(os.path.join(H,'klaenge2.py'),encoding='utf8').read(),'klaenge2.py','exec'))
+exec(compile(open(os.path.join(H,'klaenge3.py'),encoding='utf8').read(),'klaenge3.py','exec'))
 # Angeschlagene Klaenge: jeder Anschlag beginnt in derselben Phase
 for c,_,v in ALL:
     if c not in('Pad','Atmo','Strings','Motion'):

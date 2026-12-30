@@ -1,4 +1,4 @@
-# Osmia 0.16
+# Osmia 0.17
 
 Software-Synthesizer als VST3, AU und eigenständige App. Aufbau und Verhalten orientieren sich an moderner Wavetable-Hardware. Die Kennlinien stammen aus eigenen Messungen am Gerät, Code, Wavetables, Presets und Gestaltung sind selbst gemacht.
 
@@ -31,7 +31,7 @@ cd ~/Osmia && git pull && git submodule update --init && make plugin-mac && bash
 - Step-Sequencer mit 64 Schritten, 16 Tonleitern, Aufnahme und acht Parameterspuren
 - Komplex-Modulator mit zwei gezeichneten Kurven, auch als freie Hüllkurve
 - Unisono mit bis zu 8 Stimmen je Note (Verstimmung, Breite, versetzter Einsatz, auch als Ziel und Quelle in der Matrix), Glide bei jeder Note oder nur bei Legato
-- 16 Stimmen, 417 Klänge in 11 Gruppen und 16 Doppelklänge, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples und Wavetables je Oszillator
+- 16 Stimmen, 467 Klänge in 11 Gruppen und 16 Doppelklänge, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples und Wavetables je Oszillator
 
 Kernel-Oszillator mit sechs frei verschaltbaren Kernels, eigenen Hüllkurven, 5 Modulationsarten, 12 Vorlagen und fünf Makros.
 
