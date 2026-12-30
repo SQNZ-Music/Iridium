@@ -179,6 +179,10 @@ Osmia 0.16 folgt der Aufnahme bei Timbre-Modi, Skew, F0 Boost, HiCut, Q Curve un
 
 Osmia 0.17 folgt der Aufnahme beim EQ, bei den Nachhallzeiten, beim Echoverlauf und bei den Kerben des Phasers eng. Beim Kompressor kam die Fernsteuerung des Threshold nicht an, er ist nicht gemessen. Von Delay-Zeit und den Delay-Filtern gibt es je nur einen Messpunkt. Beim Flanger ist der Weg von Depth zwischen 0 und 1 offen. Nachrechnen: `Skripte/mess7.cpp`.
 
+### Messung 8 und Klangvergleich (vorbereitet, noch nicht aufgenommen)
+
+Messung 8, Set 6, Platz 1 bis 8: Kompressor mit drei Einstellungen und Referenz, Tiefe des Flangers, Delay-Zeiten 0,3 · 0,5 · 0,7 · 1 mit vier Filterstellungen, Gain und Predelay des Halls. Vergleich, Platz 11 bis 20: zehn Klänge aus Bausteinen, die Osmia ohne fremde Wavetables und Samples nachbauen kann, alle mit derselben Phrase. Schritte in `Skripte/mess8.json`.
+
 ## Noch geschätzt
 
 Attack und Decay des Exciters, Resonator mit Sample als Anreger, Wavetable-Modi außer Normal, Noisy, Drive-Kurven außer PNP im Effekt, der Kompressor, die Modulation des Halls.
