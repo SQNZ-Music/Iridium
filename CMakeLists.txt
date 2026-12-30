@@ -45,5 +45,8 @@ target_link_libraries(Osmia PRIVATE OsmiaData juce::juce_audio_utils juce::juce_
 if(OSMIA_TESTS)
   juce_add_console_app(OsmiaTest PRODUCT_NAME OsmiaTest)
   target_sources(OsmiaTest PRIVATE Tests/Snapshots.cpp)
+  if(MSVC)
+    target_link_options(OsmiaTest PRIVATE /STACK:16777216)      # das Testprogramm haelt viele Plugins zugleich im Stapel, Windows gibt sonst nur 1 MB
+  endif()
   target_link_libraries(OsmiaTest PRIVATE Osmia juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp)
 endif()
