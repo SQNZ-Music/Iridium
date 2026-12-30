@@ -48,7 +48,7 @@ enum P
     pSeqN = pArpS1 + 16, pSeqDir, pSeqReset, pSeqScale, pSeqRoot,
     pKxRate, pKxSync, pKxDiv, pKxBlend, pKxWarp, pKxAmt, pKxEntropy, pKxSlew, pKxMode, pKxPhase, pKxDelay, pKxEnv, pKxNA, pKxNB,
     pCtl0, pLyMode = pCtl0 + kSlots * 2, pLyCtl, pLyLo1, pLyHi1, pLyLo2, pLyHi2, pLyVoc1, pLyVoc2, pLyVol1, pLyPan1, pLyTr1, pLyVol2, pLyPan2, pLyTr2,      // gelten fuer das ganze Instrument, nicht je Layer
-    pDrGain, pPhModel, pPhQ, pPhShape, pFlShape, pCoIn, pAud0, pAudEnd = pAud0 + kLfos * kAudP - 1,
+    pDrGain, pPhModel, pPhQ, pPhShape, pFlShape, pCoIn, pAud0, pAudEnd = pAud0 + kLfos * kAudP - 1, pRwOn, pRwSpeed, pRwTime, pRwMix,
     pMaster, pPatch,               // pCtl0: je Slot Controller und dessen Staerke
     kParams
 };
@@ -274,6 +274,7 @@ if (e == 0) { f (s + "v", n + " Velocity", 0, 1, 0);  f (s + "m", n + " Amount",
         f ("dr_gn", "Drive Gain", -20, 20, 0, 0, "dB");  c ("ph_md", "Phaser Model", { "Classic", "Dual", "Spread" }, 0);  f ("ph_q", "Phaser Width", 0, 1, 0.5f);  c ("ph_sh", "Phaser Shape", { "Sine", "Triangle" }, 0);
         c ("fl_sh", "Flanger Shape", { "Sine", "Triangle" }, 0);  f ("co_in", "Compressor Input", -30, 30, 0, 0, "dB");
         { Names n; for (auto& r : audRatios()) n.push_back (r.name); for (int l = 1; l <= kLfos; ++l) { auto s = "lfo" + S (l) + "_a", t = "LFO " + S (l) + " Audio"; c (s + "u", t, { "Off", "Free", "Key" }, 0);  f (s + "f", t + " Freq", 20, 5000, 220, 320, "Hz ");  c (s + "r", t + " Ratio", n, kAudOne);  f (s + "t", t + " Fine", -100, 100, 0, 0, "ct"); } }
+        c ("rw_on", "Rewind", { "Off", "On" }, 0);  f ("rw_sp", "Rewind Speed", 0.25f, 4, 1, 1, "x");  f ("rw_tm", "Rewind Max Time", 0.1f, 8, 4, 1.5f, "s");  f ("rw_mx", "Rewind Mix", 0, 1, 1);
         f ("vol", "Master Volume", -40, 6, -6, 0, "dB");  f ("plvl", "Preset Level", -24, 24, 0, 0, "dB");      // Master gehoert dem Spieler, Preset Level dem Klang
         return d;
     }();
@@ -554,7 +555,7 @@ struct Osc
     std::array<float, kUni> ph {}, last {}, jit {}; Kernels ker;
     struct Grain { double pos = 0; float inc = 0, age = 0, dur = 0, l = 0, r = 0; bool on = false; };
     std::array<Grain, kGrains> gr {}; float spawn = 1;
-    std::array<float, kModes> y1 {}, y2 {}, wo {}; float exc = 0, repT = 0; int rep = 0; Rng hit;
+    std::array<float, kModes> y1 {}, y2 {}, wo {}, ro {}; float exc = 0, repT = 0; int rep = 0; Rng hit;
     Svf nz[2]; float pk[2][3] {}, png = 0, var = 0; int lane = 0; std::array<float, kUni> held {}, clk {}, dcq {}; float rise = 0, lim = 0, hitT = 0; double spos = 0; bool sfresh = true; int zone = 0;
     float gL = 0, gR = 0, trav = 0;
 
@@ -771,9 +772,9 @@ private:
             const float k = (float) (k0 + 1), f = hz * partialPos (k, sp, base, (int) p[oSprM]); if (f > 0.45f * sr) break;
             const float w = kTwoPi * f / sr, z = (float) k0, rr = std::exp (-std::min (3.0f, rate * std::exp (qe * z / (1 + 0.0325f * z)))), c1 = 2 * rr * std::cos (w), c2 = -rr * rr;
             const float g = std::sin (w) * mute * (md * (1 + sk * sk) / (1 + 2 * sk * sk * z) * tone (k0 + 1, m[0], cm) + (k0 ? 0 : boost)) / std::sqrt (1 + f * f * h0 * h0) * kReso, pn = ((k0 & 1 ? 1.0f : -1.0f) * (k0 ? spread : 0) + 1) * 0.25f * kPi, pl = std::cos (pn), pr = std::sin (pn);
-            float &a = y1[(size_t) k0], &b = y2[(size_t) k0], &was = wo[(size_t) k0];
-            if (was > 0 && std::abs (w - was) > 0.004f * was) { const float s = (b - a * std::cos (was)) / std::sin (was); b = a * std::cos (w) + s * std::sin (w); }      // Frequenzsprung: Schwingung mit gleicher Staerke weiterfuehren, sonst schaukelt sie sich auf
-            was = w;
+            float &a = y1[(size_t) k0], &b = y2[(size_t) k0], &was = wo[(size_t) k0], &rw = ro[(size_t) k0];
+            if (was > 0 && w != was) { const float s = (b * rw - a * std::cos (was)) / std::sin (was); b = (a * std::cos (w) + s * std::sin (w)) / rr; }      // neue Frequenz: Schwingung mit gleicher Staerke weiterfuehren, sonst schaukelt sie sich auf
+            was = w; rw = rr;
             for (int i = 0; i < kBlock; ++i) { const float y = c1 * a + c2 * b + in[i] * g; b = a; a = y; l[i] += y * pl; r[i] += y * pr; }
         }
         if (smp) for (int i = 0; i < kBlock; ++i) { const float a = std::max (std::abs (l[i]), std::abs (r[i])); lim = std::max (a, lim * relax); const float d = lim > 0.35f ? 0.35f * std::pow (lim / 0.35f, 0.25f) / lim : 1; l[i] *= d; r[i] *= d; }      // anhaltende Toene schaukeln sich in den Resonanzen auf, hier abfangen
@@ -948,13 +949,47 @@ inline LinkState linkFilters (int link, float c1, float c2, float r1, float r2) 
 }
 
 //==============================================================================
+// Rewind: jede Stimme nimmt sich selbst auf, solange sie gehalten wird, und laeuft nach dem Loslassen rueckwaerts bis zu ihrem Anfang
+struct Rewind
+{
+    enum { rec, back, done } st = rec; float* d = nullptr; int cap = 0; int64_t n = 0, loud = 0; double r = 0; float peak = 0, mix = 1, sp = 1; int len = 0, i = 0, in = 0, out = 1; bool whole = true;
+    void reset() { st = rec; n = loud = 0; peak = 0; whole = true; }
+    void write (const float (&b)[2][kBlock])      // Stille am Ende (ausgeklungener Pluck) wird beim Ruecklauf uebersprungen und nach etwa 1 s gar nicht mehr aufgenommen
+    {
+        float top = 0; for (auto& c : b) for (float z : c) top = std::max (top, std::abs (z)); peak = std::max (peak, top); const bool on = top > peak * 0.001f; if (! on && n - loud > cap / 8) return;
+        for (int j = 0; j < kBlock; ++j) { float* q = d + 2 * (n % cap); q[0] = b[0][j]; q[1] = b[1][j]; ++n; } if (on) loud = n;
+    }
+    bool start (float speed, float secs, float m, float sr)
+    {
+        st = done; mix = 0; const int64_t have = std::min (loud, (int64_t) cap - 8 - (n - loud)); if (! d || have < 32 || peak <= 0) return false;
+        sp = speed; r = (double) (loud - 1); const double all = (double) have / sp, lim = secs * sr; const bool cut = all > lim || have < loud || ! whole; len = (int) std::min (all, lim); if (len < 16) return false;
+        i = 0; in = loud < n ? 64 : 0; out = std::max (1, cut ? (int) std::min (0.25f * (float) len, 0.4f * sr) : std::min (len / 4, (int) (0.002f * sr))); mix = m; st = back; return true;
+    }
+    float at (double x, int c) const
+    {
+        const auto k = (int64_t) std::floor (x); const float t = (float) (x - (double) k); auto g = [&] (int64_t j) { return d[2 * (std::clamp (j, std::max ((int64_t) 0, n - cap), n - 1) % cap) + c]; };
+        const float b = g (k); if (t == 0) return b; const float a = g (k - 1), e = g (k + 1), h = g (k + 2); return b + 0.5f * t * (e - a + t * (2 * a - 5 * b + 4 * e - h + t * (3 * (b - e) + h - a)));
+    }
+    float left() const { return st == back ? 1 - (float) i / (float) len : 0; }
+    void play (float* L, float* R, float* last)
+    {
+        const int K = (int) std::ceil (sp - 0.001f);
+        for (int j = 0; j < kBlock; ++j)
+        {
+            if (i >= len) { st = done; last[0] = last[1] = 0; return; }
+            r -= sp; float g = mix; if (i < in) g *= (float) i / (float) in; if (len - i < out) g *= (float) (len - i) / (float) out; ++i;
+            for (int c = 0; c < 2; ++c) { float y = 0; for (int q = 0; q < K; ++q) y += at (r + q * (double) sp / K, c); last[c] = y * g / (float) K; } L[j] += last[0]; R[j] += last[1];
+        }
+    }
+};
+
 struct Voice
 {
     int note = -1; bool held = false, sus = false; uint64_t age = 0;
     float vel = 0, pitch = 60, cut[2] {}, amp = 0, rnd = 0; bool fresh = true;
     Env e[kEnvs]; Lfo l[kLfos]; Filter f[2]; DigiFormer df; std::array<Osc, kOscs> osc; Rng rng, krng; Komplex kx; float src[kSrc] {};
     int uni = 0, wait = 0, off = 0, lag = 0; float upos = 0, upan = 0, ugain = 1, last[2] {}, tail[2] {}, pa[kSlots] {};      // Unisono: Platz im Stapel, Verzoegerung in Samples. tail: Rest der gestohlenen Stimme, klingt schnell aus
-    bool active() const { return e[0].st != Env::idle; }
+    Rewind rw; bool active() const { return e[0].st != Env::idle || rw.st == Rewind::back; }
 };
 // Platz i von n im Unisono-Stapel, -1..1. Die erste Stimme liegt der Mitte am naechsten.
 inline float uniPos (int i, int n) { if (n < 2) return 0; const int c = (n - 1) / 2, k = i & 1 ? c + (i + 1) / 2 : c - i / 2; return 2 * (float) k / (float) (n - 1) - 1; }
@@ -994,10 +1029,12 @@ public:
     void prepare (double rate)
     {
         sr = (float) rate; for (auto& x : v) { x.df.prepare (sr); for (auto& o : x.osc) o.prepare(); }
+        // Band fuer Rewind, 8 s je Stimme. calloc: das System gibt den Speicher erst her, wenn er beschrieben wird
+        const int cap = (int) (8.2 * rate); if (cap != tapeCap) { tape.reset ((float*) std::calloc ((size_t) cap * 2 * kVoices, sizeof (float))); tapeCap = cap; } for (size_t i = 0; i < v.size(); ++i) { v[i].rw = Rewind(); v[i].rw.d = tape ? tape.get() + i * 2 * (size_t) cap : nullptr; v[i].rw.cap = cap; }
         fx.prepare (sr); fx.dt[0] = fx.dt[1] = p[pDlyTime];
         pos = kBlock; allOff();
     }
-    void allOff() { for (auto& x : v) { for (auto& e : x.e) e = Env(); x.note = -1; x.held = x.sus = false; } stack.clear(); arp.clear(); }
+    void allOff() { for (auto& x : v) { for (auto& e : x.e) e = Env(); x.rw.reset(); x.note = -1; x.held = x.sus = false; } stack.clear(); arp.clear(); }
 
     // Tasten von aussen: bei laufendem Arpeggiator nur in dessen Liste, sonst direkt
     void noteOn (int n, float vel)
@@ -1052,6 +1089,7 @@ public:
     int activeVoices() const { int c = 0; for (auto& x : v) c += x.active(); return c; }
 
 private:
+    struct Free { void operator() (float* q) const { std::free (q); } }; std::unique_ptr<float, Free> tape; int tapeCap = 0;
     std::array<Voice, kVoices> v; std::vector<int> stack; uint64_t clock = 0, newest = 0; bool pedal = false; float gtrav[kOscs] {}; unsigned turn[kOscs] {};
     float sr = 48000, ol[kBlock] {}, or_[kBlock] {}, lastPitch = 60; int pos = kBlock;
     Effects fx; Arp arp; Lfo glfo[kLfos]; Komplex gkx; Rng grng; float gp[kParams] {}, lastSrc[kSrc] {}, seqVal[8] {}; bool extVoice = false; int lastMode = 0; bool single = false; float pk[2] {}, master = 0;
@@ -1062,7 +1100,7 @@ private:
         x.uni = i; x.upos = uniPos (i, uni); x.upan = uniPan (i, uni); x.ugain = 1 / std::sqrt ((float) uni); x.lag = i ? (int) (0.4f * p[pUniDelay] * p[pUniDelay] * (float) i / (float) (uni - 1) * sr) : 0; x.wait = x.lag; x.off = 0;
         const bool idle = ! x.active(); if (! idle) for (int c = 0; c < 2; ++c) x.tail[c] = x.last[c]; if (! idle && x.wait > 0) { x.amp = 0; x.e[0] = Env(); }
         x.vel = vel; x.pitch = p[pGlide] > 0.001f && (p[pGlideType] < 0.5f || legato) ? lastPitch : (float) x.note; x.fresh = true; x.rnd = x.rng.next();
-        x.f[0].reset(); x.f[1].reset(); x.df.reset(); if (idle) x.amp = 0;      // der alte Klang lebt nur noch in tail weiter
+        x.f[0].reset(); x.f[1].reset(); x.df.reset(); x.rw.reset(); if (idle) x.amp = 0;      // der alte Klang lebt nur noch in tail weiter
         for (int o = 0; o < kOscs; ++o) { x.osc[(size_t) o].start (x.rng, p + o * kOscP); x.osc[(size_t) o].zone = set[(size_t) o]->pick (x.note, std::clamp ((int) std::lround (vel * 127), 1, 127), turn[o]++); }
         for (int i = 0; i < kLfos; ++i) { auto& l = x.l[i]; const float f = p[lfo (i, lPhase)]; l.ph = f > 0.999f ? x.rng.uni() : f; l.age = 0; l.old = l.held; l.held = x.rng.next(); } std::fill (x.pa, x.pa + kSlots, 0.0f);
         for (int i = 0; i < kEnvs; ++i) { if (i) x.e[i] = Env(); x.e[i].on(); }
@@ -1116,6 +1154,12 @@ private:
         if (std::abs (x.tail[0]) + std::abs (x.tail[1]) > 1e-5f) { const float k = std::exp (-1 / (0.0015f * sr)); for (int i = 0; i < kBlock; ++i) { L[i] += x.tail[0]; R[i] += x.tail[1]; x.tail[0] *= k; x.tail[1] *= k; } }
         if (x.off > 0 && (x.off -= kBlock) <= 0) { x.off = 0; for (auto& e : x.e) e.off(); }
         if (x.wait > 0) { x.wait -= kBlock; x.last[0] = x.last[1] = 0; return; }
+        if (x.e[0].gone && x.rw.st == Rewind::rec) { if (this->p[pRwOn] < 0.5f) { x.rw.st = Rewind::done; x.rw.mix = 0; } else { const auto* q = this->p; if (x.rw.start (q[pRwSpeed], q[pRwTime], q[pRwMix], sr)) x.amp *= 1 - x.rw.mix; } }
+        float back[2] {}; if (x.rw.st == Rewind::back)
+        {
+            if (x.rw.mix > 0.999f) { x.e[0] = Env(); x.e[0].gone = true; x.amp = 0; } x.rw.play (L, R, back);
+            if (x.e[0].st == Env::idle) { x.last[0] = back[0]; x.last[1] = back[1]; if (x.age == newest && x.uni == 0) for (int i = 0; i < kEnvs; ++i) live.env[i] = i ? 0 : x.rw.left(); return; }
+        }
         const float* p = this->p; float own_[kParams]; if (extVoice) { std::copy_n (p, kParams, own_); if (extend (own_, x.src, false)) p = own_; }      // Quellen vom vorigen Block
         const float dT = kBlock / sr, target = (float) x.note; if (p[pGlide] > 0.001f) x.pitch += (target - x.pitch) * (1 - std::exp (-4 * dT / p[pGlide])); else x.pitch = target;
         float en[kEnvs]; auto& src = x.src; for (int i = 0; i < kEnvs; ++i) { const float* q = p + env (i, 0); en[i] = x.e[i].step (q, dT); if (i == 0) { en[0] *= 1 - q[eVel] * (1 - x.vel); en[0] *= en[0]; } }      // Lautstaerke ist quadratisch, auch ueber Velocity
@@ -1190,9 +1234,12 @@ private:
         {
             add (bus[0], bus[3], 1); add (bus[1], bus[3], 1); filters (bus[0]); x.df.run (bus[1][0], bus[1][1], dt_, da, dc, sr); add (bus[2], bus[0], 0.7f); add (bus[2], bus[1], 0.7f);
         }
-        const float to = en[0] * p[env (0, eAmt)] * std::max (0.0f, 1 + md[dAmp]) * 0.5f * x.ugain, ap = (x.upan * p[pUniPan] + 1) * 0.25f * kPi, pl = x.upan == 0 ? 1 : 1.41421356f * std::cos (ap), pr = x.upan == 0 ? 1 : 1.41421356f * std::sin (ap), step = (to - x.amp) / kBlock;
+        const float to = en[0] * p[env (0, eAmt)] * std::max (0.0f, 1 + md[dAmp]) * 0.5f * x.ugain * (x.rw.st == Rewind::rec ? 1 : 1 - x.rw.mix), ap = (x.upan * p[pUniPan] + 1) * 0.25f * kPi, pl = x.upan == 0 ? 1 : 1.41421356f * std::cos (ap), pr = x.upan == 0 ? 1 : 1.41421356f * std::sin (ap), step = (to - x.amp) / kBlock;
         if (am.amp) for (int c = 0; c < 2; ++c) for (int i = 0; i < kBlock; ++i) bus[2][c][i] *= am.a[i];
-        for (int i = 0; i < kBlock; ++i) { x.amp += step; L[i] += x.last[0] = bus[2][0][i] * x.amp * pl; R[i] += x.last[1] = bus[2][1][i] * x.amp * pr; }
+        const bool take = x.rw.st == Rewind::rec && this->p[pRwOn] > 0.5f && x.rw.d; if (x.rw.st == Rewind::rec && ! take) x.rw.whole = false;
+        for (int i = 0; i < kBlock; ++i) { x.amp += step; L[i] += x.last[0] = bus[2][0][i] * x.amp * pl; R[i] += x.last[1] = bus[2][1][i] * x.amp * pr; bus[2][0][i] = x.last[0]; bus[2][1][i] = x.last[1]; }
+        if (take) x.rw.write (bus[2]);
+        x.last[0] += back[0]; x.last[1] += back[1];
 
         if (! show) return;
         std::copy_n (src, (int) kSrc, lastSrc); live.komplex = x.kx.ph;
@@ -1263,7 +1310,7 @@ private:
         newest = 0; for (auto& x : v) if (x.active()) newest = std::max (newest, x.age);
         live.on = newest != 0;
         for (int o = 0; o < kOscs; ++o) gtrav[o] = std::fmod (gtrav[o] + travelSpeed (p[osc (o, oM4)]) * kBlock / sr, 6600.0f);       // laeuft fuer alle Noten gemeinsam
-        for (size_t i = 0; i < v.size(); ++i) { if (v[i].active()) voice (v[i], L, R); live.voice[i].store (v[i].active() ? v[i].e[0].v : 0, std::memory_order_relaxed); }
+        for (size_t i = 0; i < v.size(); ++i) { if (v[i].active()) voice (v[i], L, R); live.voice[i].store (v[i].active() ? std::max (v[i].e[0].v, v[i].rw.left()) : 0, std::memory_order_relaxed); }
         const float vol = std::pow (10.0f, (p[pMaster] + p[pPatch]) / 20); fx.run (L, R, gp, bpm, 0.38f * std::pow (10.0f, p[pPatch] / 20)); live.comp = fx.red;
         { float s = 0; for (int i = 0; i < kBlock; ++i) s += L[i] + R[i]; if (! std::isfinite (s)) { std::fill (L, L + kBlock, 0.0f); std::fill (R, R + kBlock, 0.0f); for (auto& x : v) for (auto& e : x.e) e = Env(); for (auto& w : fx.was) w = false; fx.env = 0; } }      // Notbremse: ein ungueltiger Wert darf nicht haengen bleiben
         live.fxph[0] = fx.cph; live.fxph[1] = fx.fph; live.fxph[2] = fx.pph; live.fxph[3] = fx.tph;

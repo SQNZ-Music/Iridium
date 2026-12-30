@@ -348,6 +348,12 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
         {
             const int e = (tab + q) % kEnvs; const bool act = q == kEnvs; const auto c = envCol[e]; auto P = envPts (r, e); Path p; p.startNewSubPath (r.getBottomLeft()); p.lineTo (P[0]); p.quadraticTo ({ P[0].x + (P[1].x - P[0].x) * 0.25f, P[1].y }, P[1]); p.lineTo (P[2]); p.quadraticTo ({ P[2].x + (P[3].x - P[2].x) * 0.25f, P[3].y }, P[3]);
             if (! act) { g.setColour (c.withAlpha (0.3f)); g.strokePath (p, PathStrokeType (1.2f)); continue; }
+            if (e == 0 && get (pRwOn) > 0.5f)      // Rewind: der Ton laeuft gespiegelt zu seinem Anfang zurueck
+            {
+                Path m; m.startNewSubPath (r.getBottomLeft()); m.lineTo (P[0]); m.quadraticTo ({ P[0].x + (P[1].x - P[0].x) * 0.25f, P[1].y }, P[1]); m.lineTo (P[2]); const float w = jmax (1.0f, P[2].x - r.getX()), k = jlimit (0.05f, 1.0f, jmin ((r.getRight() - 110 - P[2].x) / w, 1 / get (pRwSpeed)));
+                m.applyTransform (AffineTransform (-k, 0, P[2].x * (1 + k), 0, 1, 0)); const auto vc = modeCol[4]; Path mf (m); mf.lineTo (P[2].x, r.getBottom()); mf.closeSubPath(); g.setColour (vc.withAlpha (0.12f + 0.2f * get (pRwMix))); g.fillPath (mf); glow (g, m, vc);
+                g.setColour (vc); g.setFont (12); g.drawText ("REWIND", Rectangle<float> (P[2].x, r.getY(), jmax (80.0f, w * k), r.getHeight()), Justification::centred);
+            }
             Path f (p); f.closeSubPath(); g.setColour (c.withAlpha (0.22f)); g.fillPath (f); glow (g, p, c); g.setColour (cream); for (int i : { 0, 1, 3 }) g.drawEllipse (Rectangle<float> (15, 15).withCentre (P[(size_t) i]), 2);
         }
         if (pr.live().on) for (int e = 0; e < kEnvs; ++e) { const float h = pr.live().env[e] * r.getHeight(); g.setColour (envCol[e]); g.fillRect (r.getRight() - 106 + (float) e * 18, r.getBottom() - h, 12.0f, h); }
@@ -961,7 +967,7 @@ struct Panel : Component, Timer, FileDragAndDropTarget
         else if (p == pgEnv)
         {
             const int e = view.tab; for (int q = 0; q < 3; ++q) if (envA[q] == e || envB[q] == e) if (q != pair) { pair = q; bindEnv(); }
-            const char* n[] = { "Attack", "Decay", "Sustain", "Release", "Velocity", "Amount" }; for (int j = 0; j < 6; ++j) knob (j, env (e, j), n[j], envCol[e]); tabRow (envNames(), e, top + 6, [this] (int i) { view.tab = i; }); cellRow ({ { env (e, eDly), "Delay" }, { env (e, eLoop), "Loop Mode" } }, envCol[e]);
+            const char* n[] = { "Attack", "Decay", "Sustain", "Release", "Velocity", "Amount" }; for (int j = 0; j < 6; ++j) knob (j, env (e, j), n[j], envCol[e]); tabRow (envNames(), e, top + 6, [this] (int i) { view.tab = i; }); std::vector<std::pair<int, String>> ec { { env (e, eDly), "Delay" }, { env (e, eLoop), "Loop Mode" } }; if (e == 0) for (auto& q : std::vector<std::pair<int, String>> { { pRwOn, "Rewind" }, { pRwSpeed, "Rewind Speed" }, { pRwTime, "Max Time" }, { pRwMix, "Rewind Mix" } }) ec.push_back (q); cellRow (ec, envCol[e]);
         }
         else if (p == pgLfo && view.kxOn)
         {

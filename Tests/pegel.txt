@@ -485,3 +485,13 @@ Tidal Metal 5.0
 Gear Shift FM 9.0
 Torn Velvet 8.0
 Ring Snare 21.5
+Rewind Keys 9.0
+Mirror Piano 13.5
+Boomerang Pluck 12.0
+Undo Harp 15.0
+Time Bell 5.0
+Tide Returns 6.5
+Memory Leak 15.5
+Tape Regret 9.5
+Reverse Impact 11.5
+Ping Pong Time 9.5

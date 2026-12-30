@@ -1,4 +1,4 @@
-# Osmia 0.19
+# Osmia 0.20
 
 Software-Synthesizer als VST3, AU und eigenständige App. Aufbau und Verhalten orientieren sich an moderner Wavetable-Hardware. Die Kennlinien stammen aus eigenen Messungen am Gerät, Code, Wavetables, Presets und Gestaltung sind selbst gemacht.
 
@@ -27,12 +27,13 @@ cd ~/Osmia && git pull && git submodule update --init && make plugin-mac && bash
 - 2 Layer mit vollständig eigenem Klang, übereinander oder als Split. Host-Automation steuert Layer 1
 - 6 Hüllkurven, 6 LFOs, Matrix mit 40 Slots, Controller je Slot, Ziele auch in Hüllkurven, LFOs und Effekten
 - Jeder LFO läuft auf Wunsch im Hörbereich, frei von 20 Hz bis 5 kHz oder im festen Verhältnis zur Taste. Tonhöhe, Cutoff, Lautstärke, Pan, Wavetable-Position und Warp rechnen dabei je Abtastwert: FM durch Null, Filter-FM, AM und Ringmodulation
+- Rewind: Nach dem Loslassen läuft jede Note für sich rückwärts bis zu ihrem Anfang, mit Tempo, Höchstlänge und Mix zum normalen Ausklang (Seite Env, Hüllkurve Amp)
 - 5 Effektplätze mit 7 Routings: Phaser, Flanger, Chorus, Drive, Delay, Reverb, EQ, Compressor, Tremolo
 - Arpeggiator mit 16 Rhythmen und eigenem Muster, LFOs, Delay und Tremolo im Songtempo
 - Step-Sequencer mit 64 Schritten, 16 Tonleitern, Aufnahme und acht Parameterspuren
 - Komplex-Modulator mit zwei gezeichneten Kurven, auch als freie Hüllkurve
 - Unisono mit bis zu 8 Stimmen je Note (Verstimmung, Breite, versetzter Einsatz, auch als Ziel und Quelle in der Matrix), Glide bei jeder Note oder nur bei Legato
-- 16 Stimmen, 487 Klänge in 11 Gruppen und 16 Doppelklänge, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples und Wavetables je Oszillator
+- 16 Stimmen, 497 Klänge in 11 Gruppen und 16 Doppelklänge, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples und Wavetables je Oszillator
 
 Kernel-Oszillator mit sechs frei verschaltbaren Kernels, eigenen Hüllkurven, 5 Modulationsarten, 12 Vorlagen und fünf Makros.
 
