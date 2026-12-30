@@ -2,6 +2,15 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Speech.h"
+#include "Patch.h"
+
+// Findet die Samples eines Hardware-Patches nach Namen, egal in welchem Unterordner
+struct SampleFinder
+{
+    void add (const juce::File& folder, bool deep = true);
+    juce::File find (const juce::String& path) const;          // bei gleichen Namen gewinnt der Pfad mit den meisten gleichen Ordnern
+    std::multimap<juce::String, juce::File> index;
+};
 
 // Ein zweites, inneres Exemplar traegt Layer 2. Host-Parameter und Automation gehoeren zu Layer 1.
 class OsmiaProcessor : public juce::AudioProcessor, private juce::AudioProcessorListener
@@ -38,6 +47,10 @@ public:
     static juce::File userFile (const juce::String& name);
     bool saveUser (const juce::String& name, const juce::String& category);
     bool loadUser (const juce::File&);
+    // Hardware-Patches (.qpat): umrechnen und als eigene Klaenge ablegen. report: was fehlt oder ersetzt wurde. Rueckgabe: angelegte Dateien
+    static juce::StringArray patchNeeds (const juce::Array<juce::File>&, const SampleFinder&);      // Namen der Samples, die noch fehlen
+    static juce::Array<juce::File> importPatches (const juce::Array<juce::File>&, const SampleFinder&, juce::StringArray& report);
+    float loudness();                                          // lautester Moment eines Akkords in dB
     // Samples und eigene Wavetables, je Oszillator. Alles nur vom Message-Thread. Rueckgabe: Fehlertext oder leer.
     using Set = std::shared_ptr<const osmia::SampleSet>; using Table = std::shared_ptr<const osmia::UserTable>;
     juce::String importSamples (int o, const juce::Array<juce::File>&, bool add);
@@ -74,6 +87,7 @@ private:
     void part (juce::AudioBuffer<float>&, const juce::MidiBuffer&);      // ein Layer
     juce::ValueTree makeTree(); void readTree (juce::ValueTree);
     void putParam (const juce::String& id, float v); void leaveCombo();
+    void takeLayer (const osmia::PatchLayer&, const SampleFinder&, juce::StringArray& report);
     void writeSound (juce::XmlElement&); void readSound (const juce::XmlElement&);
     void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
     void audioProcessorChanged (juce::AudioProcessor*, const juce::AudioProcessorListener::ChangeDetails&) override {}

@@ -383,6 +383,7 @@ exec(compile(open(os.path.join(H,'klaenge2.py'),encoding='utf8').read(),'klaenge
 exec(compile(open(os.path.join(H,'klaenge3.py'),encoding='utf8').read(),'klaenge3.py','exec'))
 exec(compile(open(os.path.join(H,'klaenge4.py'),encoding='utf8').read(),'klaenge4.py','exec'))
 exec(compile(open(os.path.join(H,'klaenge5.py'),encoding='utf8').read(),'klaenge5.py','exec'))
+exec(compile(open(os.path.join(H,'klaenge6.py'),encoding='utf8').read(),'klaenge6.py','exec'))
 # Angeschlagene Klaenge: jeder Anschlag beginnt in derselben Phase
 for c,_,v in ALL:
     if c not in('Pad','Atmo','Strings','Motion'):

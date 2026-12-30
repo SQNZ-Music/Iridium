@@ -304,6 +304,93 @@ String OsmiaProcessor::importTable (int o, const File& f, bool analyse)
     setTable (o, t); auto* p = state.getParameter ("osc" + String (o + 1) + "_table"); p->beginChangeGesture(); p->setValueNotifyingHost (p->convertTo0to1 ((float) osmia::Tables::count)); p->endChangeGesture(); kernelEdited(); return {};
 }
 
+//==============================================================================
+// Hardware-Patches
+void SampleFinder::add (const File& folder, bool deep)
+{
+    if (! folder.isDirectory()) return; const auto until = Time::getMillisecondCounter() + 20000;
+    for (const auto& q : RangedDirectoryIterator (folder, deep, "*", File::findFiles, File::FollowSymlinks::no)) { const auto f = q.getFile(); if (f.hasFileExtension ("wav;aif;aiff;flac") && ! f.getFileName().startsWithChar ('.')) index.insert ({ f.getFileName().toLowerCase(), f }); if (Time::getMillisecondCounter() > until || index.size() > 300000) break; }
+}
+File SampleFinder::find (const String& path) const
+{
+    auto want = StringArray::fromTokens (path.replaceCharacter ('\\', '/').toLowerCase(), "/", ""); want.removeEmptyStrings(); if (want.isEmpty()) return {}; const auto r = index.equal_range (want[want.size() - 1]); File best; int top = -1;
+    for (auto i = r.first; i != r.second; ++i) { int n = 0; auto d = i->second.getParentDirectory(); for (int k = want.size() - 2; k >= 0 && d.getFileName().toLowerCase() == want[k]; --k) { ++n; d = d.getParentDirectory(); } if (n > top) { top = n; best = i->second; } }
+    return best;
+}
+static std::vector<osmia::PatchLayer> openPatch (const File& f) { MemoryBlock mb; if (f.getSize() > 8 << 20 || ! f.loadFileAsData (mb)) return {}; return osmia::readPatch (static_cast<const unsigned char*> (mb.getData()), mb.getSize()); }
+StringArray OsmiaProcessor::patchNeeds (const Array<File>& files, const SampleFinder& finder)
+{
+    StringArray r; for (auto& f : files) for (auto& l : openPatch (f)) for (int o = 0; o < osmia::kOscs; ++o) if (l.used[(size_t) o]) for (auto& s : l.smp[(size_t) o]) if (const auto n = String::fromUTF8 (s.path.c_str()); ! finder.find (n).existsAsFile()) r.addIfNotAlreadyThere (n); return r;
+}
+
+// Ausschnitt, Richtung, Schleife, Ueberblendung, Pan und Lautstaerke werden in das Sample eingerechnet, Osmia braucht dafuer keine eigenen Regler
+static bool readZone (const File& f, const osmia::PatchSample& p, double maxSeconds, osmia::Zone& z, bool& cut)
+{
+    AudioFormatManager fm; fm.registerBasicFormats(); std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f)); if (r == nullptr || r->lengthInSamples < 128 || r->sampleRate < 1000) return false;
+    const double T = (double) r->lengthInSamples; const auto from = (int64) (p.start * T); const int64 want = jmax ((int64) 64, jmin (r->lengthInSamples - from, (int64) ((p.end - p.start) * T)));
+    double la = p.ls * T - (double) from, lb = p.le * T - (double) from; const bool wide = r->numChannels > 1 || std::abs (p.pan - 0.5) > 0.01; auto most = (int64) (r->sampleRate * maxSeconds / (wide ? 2 : 1)); if (p.loop == 2) most /= 2;
+    const int n = (int) jmin (want, most, (int64) 1 << 28); if (n < 64) return false; cut = n < want; AudioBuffer<float> b (2, n); if (! r->read (&b, 0, n, from, true, true)) return false;
+    auto s = std::make_shared<osmia::Sample>(); s->name = f.getFileNameWithoutExtension().toStdString(); std::vector<float> ch[2]; double diff = 0, sum = 1e-12; const float gl = (float) (p.gain * jmin (1.0, 2 - 2 * p.pan)), gr = (float) (p.gain * jmin (1.0, 2 * p.pan));
+    for (int c = 0; c < 2; ++c) { ch[c].resize ((size_t) n); for (int i = 0; i < n; ++i) { const float x = b.getSample (c, i); ch[c][(size_t) i] = std::isfinite (x) ? x * (c ? gr : gl) : 0; } }
+    for (size_t i = 0; i < (size_t) n; ++i) { const double a = ch[0][i], q = ch[1][i]; diff += (a - q) * (a - q); sum += a * a + q * q; } const int C = diff > 1e-6 * sum ? 2 : 1;
+    if (p.loop > 0)
+    {
+        la = jlimit (0.0, (double) n - 32, la); lb = jlimit (la + 32, (double) n, lb); if (p.reverse) { const double q = la; la = n - lb; lb = n - q; }
+    }
+    if (p.reverse) for (auto& x : ch) std::reverse (x.begin(), x.end());
+    if (p.loop > 0) for (int c = 0; c < C; ++c)
+    {
+        auto& x = ch[c]; const auto A = (size_t) la, B = (size_t) lb; if (p.loop == 2) { x.resize (B); x.reserve (2 * B - A); for (size_t i = B; i-- > A;) x.push_back (x[i]); }
+        else if (const auto len = jmin ((size_t) (p.xfade * (double) (B - A)), A, B - A); len > 8) for (size_t i = 0; i < len; ++i) { const float w = (float) i / (float) len; x[B - len + i] = x[B - len + i] * std::cos (w * 1.5707963f) + x[A - len + i] * std::sin (w * 1.5707963f); }
+    }
+    if (p.loop > 0) { z.la = std::floor (la); z.lb = std::floor (lb); if (p.loop == 2) z.lb += z.lb - z.la; }
+    s->data = std::move (ch[0]); if (C == 2) s->right = std::move (ch[1]); z.root = jlimit (0, 127, roundToInt (p.root)); s->rate = r->sampleRate * std::exp2 ((z.root - p.root) / 12); z.lo = p.lo; z.hi = p.hi; z.vlo = jmax (1, p.vlo); z.vhi = jmax (1, p.vhi); z.s = s; return true;
+}
+
+void OsmiaProcessor::takeLayer (const osmia::PatchLayer& l, const SampleFinder& finder, StringArray& report)
+{
+    std::map<String, float> v; for (auto& [k, x] : l.v) v[k] = x; std::array<Set, osmia::kOscs> ns { osmia::builtInSet(), osmia::builtInSet(), osmia::builtInSet() }; std::array<float, osmia::kOscs> peak { 1, 1, 1 };
+    for (int o = 0; o < osmia::kOscs; ++o)
+    {
+        const auto& in = l.smp[(size_t) o]; if (in.empty() || ! l.used[(size_t) o]) continue; auto set = std::make_shared<osmia::SampleSet>(); double left = 240; const int n = jmin (64, (int) in.size()); float pk = 1; std::vector<std::shared_ptr<osmia::Sample>> own;
+        for (int i = 0; i < n; ++i)
+        {
+            const auto& p = in[(size_t) i]; const auto name = String::fromUTF8 (p.path.c_str()), shortName = name.fromLastOccurrenceOf ("/", false, false); const auto f = finder.find (name); osmia::Zone z; bool cut = false;
+            if (! f.existsAsFile() || ! readZone (f, p, jmin (120.0, left / (n - i)), z, cut)) { report.add (String::fromUTF8 ("Sample fehlt: ") + shortName); continue; }
+            if (cut) report.add (shortName + String::fromUTF8 (" ist sehr lang und wurde gek\xc3\xbcrzt")); left -= (double) (z.s->data.size() + z.s->right.size()) / z.s->rate; for (auto* c : { &z.s->data, &z.s->right }) for (float x : *c) pk = jmax (pk, std::abs (x)); set->z.push_back (z);
+        }
+        if (set->z.empty()) { v["osc" + String (o + 1) + "_exc"] = 0; continue; }
+        if (pk > 1) for (auto& z : set->z) { auto s = std::make_shared<osmia::Sample> (*z.s); for (auto* c : { &s->data, &s->right }) for (auto& x : *c) x /= pk; z.s = s; } peak[(size_t) o] = pk; ns[(size_t) o] = set;
+    }
+    // Samples ueber Vollaussteuerung: gemeinsam leiser speichern, dafuer den ganzen Klang lauter
+    if (const float top = jmax (peak[0], peak[1], peak[2]); top > 1) { for (int o = 0; o < osmia::kOscs; ++o) v["osc" + String (o + 1) + "_lvl"] *= std::sqrt (peak[(size_t) o] / top); v["plvl"] += Decibels::gainToDecibels (top); }
+    v["plvl"] = jlimit (-24.0f, 24.0f, v["plvl"]); apply (v); for (int o = 0; o < osmia::kOscs; ++o) { setSet (o, ns[(size_t) o]); if (l.kern[(size_t) o]) setPatch (o, l.k[(size_t) o]); } for (auto& [i, x] : l.pat) pset (i, x); for (auto& m : l.miss) report.add (String::fromUTF8 (m.c_str()));
+}
+
+// Lautester Moment eines Akkords in dB, fuer einen einheitlichen Pegel der importierten Klaenge
+float OsmiaProcessor::loudness()
+{
+    AudioBuffer<float> b (2, 512); double e = 0, best = 0; for (int i = 0; i < 48000 * 5 / 512; ++i) { MidiBuffer m; if (i == 0) for (int n : { 48, 55, 60 }) m.addEvent (MidiMessage::noteOn (1, n, 0.8f), 0); b.clear(); processBlock (b, m); const double r = 0.5 * (square (b.getRMSLevel (0, 0, 512)) + square (b.getRMSLevel (1, 0, 512))); e += (r - e) * 0.027; best = jmax (best, e); }
+    return Decibels::gainToDecibels ((float) std::sqrt (best), -120.0f);
+}
+
+Array<File> OsmiaProcessor::importPatches (const Array<File>& files, const SampleFinder& finder, StringArray& report)
+{
+    Array<File> made;
+    for (auto& f : files)
+    {
+        const auto L = openPatch (f); if (L.empty()) { report.add (f.getFileName() + ": kein lesbarer Patch"); continue; }
+        auto q = std::make_unique<OsmiaProcessor>(); q->setPlayConfigDetails (0, 2, 48000, 512); q->prepareToPlay (48000, 512); StringArray miss;
+        for (size_t i = 0; i < L.size(); ++i) { StringArray m; q->layer ((int) i).takeLayer (L[i], finder, m); for (auto& x : m) miss.addIfNotAlreadyThere ((L.size() > 1 ? "Layer " + String ((int) i + 1) + ", " : String()) + x); } if (L.size() > 1) q->putParam ("ly_mode", 1);
+        if (const float db = q->loudness(); db > -90) for (size_t i = 0; i < L.size(); ++i) { auto& p = q->layer ((int) i); p.putParam ("plvl", jlimit (-24.0f, 24.0f, p.state.getRawParameterValue ("plvl")->load() + jlimit (-24.0f, 18.0f, -25 - db))); }
+        String cat ("Synth"); static const std::pair<const char*, const char*> C[] = { { "bass", "Bass" }, { "lead", "Lead" }, { "pluck", "Pluck" }, { "bell", "Bells" }, { "mallet", "Bells" }, { "string", "Strings" }, { "orch", "Strings" }, { "drum", "Drums & FX" }, { "perc", "Drums & FX" }, { "fx", "Drums & FX" }, { "effect", "Drums & FX" }, { "key", "Keys" }, { "piano", "Keys" }, { "organ", "Keys" }, { "pad", "Pad" }, { "seq", "Motion" }, { "arp", "Motion" }, { "loop", "Motion" }, { "atmo", "Atmo" }, { "drone", "Atmo" }, { "cinem", "Atmo" } };
+        for (auto& [w, c] : C) { bool hit = false; for (auto& t : L[0].tags) hit |= String (t).containsIgnoreCase (w); if (hit) { cat = c; break; } }
+        auto name = String::fromUTF8 (L[0].name.c_str()).trim(); if (name.isEmpty()) name = f.getFileNameWithoutExtension(); const auto base = name; for (int i = 2; userFile (name).existsAsFile() && i < 1000; ++i) name = base + " " + String (i);
+        if (! q->saveUser (name, cat)) { report.add (name + ": konnte nicht gespeichert werden"); continue; } made.add (userFile (name)); if (! miss.isEmpty()) report.add (name + ":\n   " + miss.joinIntoString ("\n   "));
+    }
+    return made;
+}
+
 void OsmiaProcessor::setPatch (int o, const osmia::KPatch& p) { for (size_t i = 0; i < p.size(); ++i) kernel[(size_t) o][i].store (p[i], std::memory_order_relaxed); kver.fetch_add (1, std::memory_order_release); ++setCount; }
 
 ValueTree OsmiaProcessor::patternTree() const                // nur, was von der Grundstellung abweicht

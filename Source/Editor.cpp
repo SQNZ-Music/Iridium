@@ -679,7 +679,7 @@ struct Sounds : Component
             if (o.shown.empty()) { g.setColour (dim); g.setFont (font (16)); g.drawText (o.cat == 1 && o.search.isEmpty() ? u8 ("Noch keine eigenen Kl\xc3\xa4nge. Rechts benennen und speichern.") : u8 ("Kein Klang gefunden."), getLocalBounds().withHeight (60), Justification::centredLeft); }
         }
     };
-    OsmiaProcessor& pr; std::vector<Item> all, shown; StringArray cats; int cat = 0; OwnedArray<TextButton> cb; Grid grid { *this }; Viewport vp; TextEditor search, name; ComboBox group; TextButton save { "Speichern" }, bin { "In den Papierkorb" }, folder { "Ordner zeigen" }; String note; std::function<void()> changed;
+    OsmiaProcessor& pr; std::vector<Item> all, shown; StringArray cats; int cat = 0; OwnedArray<TextButton> cb; Grid grid { *this }; Viewport vp; TextEditor search, name; ComboBox group; TextButton save { "Speichern" }, bin { "In den Papierkorb" }, folder { "Ordner zeigen" }, take { "Patches importieren" }; String note; std::function<void()> changed, import;
 
     Sounds (OsmiaProcessor& p) : pr (p)
     {
@@ -691,7 +691,7 @@ struct Sounds : Component
         name.setTitle ("Name des Klangs"); name.setComponentID ("soundName"); name.setTextToShowWhenEmpty ("Name", dim); name.setInputRestrictions (32); name.onTextChange = [this] { note = {}; labels(); }; name.onReturnKey = [this] { store(); };
         for (int i = 2; i < cats.size(); ++i) group.addItem (cats[i], i); group.setTitle ("Kategorie"); group.setSelectedId (4, dontSendNotification); addAndMakeVisible (group);
         save.setComponentID ("soundSave"); save.onClick = [this] { store(); }; bin.onClick = [this] { remove(); }; folder.onClick = [] { OsmiaProcessor::presetFolder().createDirectory(); OsmiaProcessor::presetFolder().revealToUser(); };
-        for (auto* b : { &save, &bin, &folder }) addAndMakeVisible (b); scan();
+        take.setComponentID ("soundImport"); take.onClick = [this] { if (import) import(); }; for (auto* b : { &save, &bin, &folder, &take }) addAndMakeVisible (b); scan();
     }
     String current() const { const auto n = pr.state.state.getProperty ("preset").toString(); return n.isEmpty() ? String ("Init") : n; }
     bool own() const { return (bool) pr.state.state.getProperty ("user", false); }
@@ -738,7 +738,7 @@ struct Sounds : Component
         auto r = getLocalBounds().reduced (12, 10); auto l = r.removeFromLeft (120); const int h = l.getHeight() / cb.size(); for (auto* b : cb) b->setBounds (l.removeFromTop (h).withTrimmedBottom (3));
         r.removeFromLeft (14); auto q = r.removeFromRight (210); r.removeFromRight (10); vp.setBounds (r);
         search.setBounds (q.removeFromTop (32)); q.removeFromTop (44); name.setBounds (q.removeFromTop (32)); q.removeFromTop (6); group.setBounds (q.removeFromTop (30)); q.removeFromTop (6); save.setBounds (q.removeFromTop (32)); q.removeFromTop (30);
-        folder.setBounds (q.removeFromBottom (28)); q.removeFromBottom (6); bin.setBounds (q.removeFromBottom (28)); size();
+        folder.setBounds (q.removeFromBottom (28)); q.removeFromBottom (6); take.setBounds (q.removeFromBottom (28)); q.removeFromBottom (6); bin.setBounds (q.removeFromBottom (28)); size();
     }
     void paint (Graphics& g) override { g.setColour (dim); g.setFont (font (14, true)); g.drawText ("Eigenen Klang speichern", name.getX(), name.getY() - 24, 210, 20, Justification::left); g.setColour (cream); g.setFont (font (14)); g.drawText (note, save.getX(), save.getBottom() + 4, 210, 22, Justification::left); }
 };
@@ -827,7 +827,7 @@ struct Panel : Component, Timer, FileDragAndDropTarget
         const char* n[] = { "Osc 1", "Osc 2", "Osc 3", "Filter", "Env", "LFO", "Matrix", "Effekte", "Arp/Seq", "Layer" }; const char* id[] = { "osc1", "osc2", "osc3", "filter", "env", "lfo", "matrix", "fx", "arp", "layer" };
         for (int i = 0; i < 10; ++i) { auto* b = nav.add (new TextButton (n[i])); b->setComponentID (id[i]); b->onClick = [this, i] { if (i == pgFilter && page == pgFilter) view.former = ! view.former; setPage (i); }; addAndMakeVisible (b); b->setBounds (172 + i * 96, 9, 91, 32); }
         preset.setTitle (u8 ("Kl\xc3\xa4nge \xc3\xb6""ffnen")); preset.setComponentID ("sounds"); preset.onClick = [this] { if (page == pgSounds) setPage (back); else { back = page; sounds.scan(); sounds.sync(); setPage (pgSounds); } };
-        store.onClick = [this] { if (page != pgSounds) preset.onClick(); sounds.name.grabKeyboardFocus(); }; sounds.changed = [this] { timerCallback(); };
+        store.onClick = [this] { if (page != pgSounds) preset.onClick(); sounds.name.grabKeyboardFocus(); }; sounds.changed = [this] { timerCallback(); }; sounds.import = [this] { askPatches(); };
         prev.setTitle ("Vorheriges Preset"); next.setTitle (String::fromUTF8 ("N\xc3\xa4""chstes Preset")); prev.onClick = [this] { sounds.step (-1); }; next.onClick = [this] { sounds.step (1); };
         load.setComponentID ("load"); load.onClick = [this]
         {
@@ -861,10 +861,37 @@ struct Panel : Component, Timer, FileDragAndDropTarget
         const auto before = pr.getSet (o); tell (pr.importSamples (o, q, add)); if (pr.getSet (o) == before) return;
         if (view.mode (o) == mResonator) put (osc (o, oExc), 1); if (page == o) { sub = 2; setPage (page); }
     }
-    bool isInterestedInFileDrag (const StringArray& f) override { if (page > pgOsc3 || view.mode (page) == mWaveform) return false; for (auto& x : f) if (File (x).hasFileExtension ("wav;aif;aiff;flac;mp3;ogg")) return true; return false; }
+    // Hardware-Patches: fehlen Samples, einmal nach dem Ordner fragen und ihn merken
+    static File samplePlace() { return OsmiaProcessor::presetFolder().getChildFile ("Sample-Ordner.txt"); }
+    void askPatches()
+    {
+        fc = std::make_unique<FileChooser> (u8 ("Patches ausw\xc3\xa4hlen (.qpat)"), lastDir.isDirectory() ? lastDir : File::getSpecialLocation (File::userHomeDirectory), "*.qpat");
+        fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::canSelectMultipleItems, [sp = SafePointer<Panel> (this)] (const FileChooser& c) { if (sp == nullptr) return; Array<File> q; for (auto& x : c.getResults()) if (x.existsAsFile()) q.add (x); if (! q.isEmpty()) { sp->lastDir = q[0].getParentDirectory(); sp->takePatches (q); } });
+    }
+    void takePatches (const Array<File>& q)
+    {
+        auto find = std::make_shared<SampleFinder>(); MouseCursor::showWaitCursor(); if (const auto s = samplePlace().loadFileAsString().trim(); File::isAbsolutePath (s)) find->add (File (s)); const auto d = q[0].getParentDirectory(); find->add (d, false); find->add (d.getChildFile ("samples")); find->add (d.getParentDirectory().getChildFile ("samples")); MouseCursor::hideWaitCursor();
+        const auto need = OsmiaProcessor::patchNeeds (q, *find); if (need.isEmpty()) { runPatches (q, find); return; }
+        AlertWindow::showYesNoCancelBox (MessageBoxIconType::QuestionIcon, u8 ("Samples ausw\xc3\xa4hlen"), u8 ("F\xc3\xbcr diese Patches fehlen noch ") + String (need.size()) + u8 (" Samples, zum Beispiel \xe2\x80\x9e") + need[0].fromLastOccurrenceOf ("/", false, false) + u8 ("\xe2\x80\x9c. W\xc3\xa4hle den Ordner, in dem deine Samples liegen. Unterordner werden mit durchsucht, und Osmia merkt sich den Ordner."), u8 ("Ordner w\xc3\xa4hlen"), "Ohne Samples", "Abbrechen", this,
+            ModalCallbackFunction::create ([sp = SafePointer<Panel> (this), q, find] (int r) { if (sp == nullptr || r == 0) return; if (r == 2) { sp->runPatches (q, find); return; } sp->askPlace (q, find); }));
+    }
+    void askPlace (const Array<File>& q, std::shared_ptr<SampleFinder> find)
+    {
+        fc = std::make_unique<FileChooser> ("Ordner mit den Samples", lastDir);
+        fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [sp = SafePointer<Panel> (this), q, find] (const FileChooser& c) { const auto d = c.getResult(); if (sp == nullptr || ! d.isDirectory()) return; MouseCursor::showWaitCursor(); find->add (d); MouseCursor::hideWaitCursor(); if (OsmiaProcessor::presetFolder().createDirectory()) samplePlace().replaceWithText (d.getFullPathName()); sp->runPatches (q, find); });
+    }
+    void runPatches (const Array<File>& q, std::shared_ptr<SampleFinder> find)
+    {
+        StringArray rep; MouseCursor::showWaitCursor(); const auto made = OsmiaProcessor::importPatches (q, *find, rep); MouseCursor::hideWaitCursor(); if (page != pgSounds) { back = page; setPage (pgSounds); } sounds.search.setText ({}, false); sounds.cat = 1; if (! made.isEmpty()) pr.loadUser (made[0]); sounds.scan(); sounds.sync(); timerCallback();
+        String t; t << made.size() << (made.size() == 1 ? " Klang" : u8 (" Kl\xc3\xa4nge")) << u8 (" importiert. Du findest sie unter \xe2\x80\x9e" "Eigene\xe2\x80\x9c."); sounds.note = String (made.size()) + " importiert."; if (! rep.isEmpty()) { const auto file = OsmiaProcessor::presetFolder().getChildFile ("Import-Bericht.txt"); file.replaceWithText (rep.joinIntoString ("\n")); auto l = StringArray::fromLines (rep.joinIntoString ("\n")); const int n = l.size(); if (n > 16) { l.removeRange (15, n); l.add (u8 ("\xe2\x80\xa6 alles Weitere steht in Import-Bericht.txt im Klang-Ordner.")); } t << u8 ("\n\nNicht \xc3\xbc" "bernommen oder ersetzt:\n") << l.joinIntoString ("\n"); }
+        if (sayImport) AlertWindow::showMessageBoxAsync (made.isEmpty() ? MessageBoxIconType::WarningIcon : MessageBoxIconType::InfoIcon, "Osmia", t); repaint();
+    }
+    bool sayImport = true;
+    static bool isPatch (const String& f) { return File (f).hasFileExtension ("qpat"); }
+    bool isInterestedInFileDrag (const StringArray& f) override { for (auto& x : f) if (isPatch (x)) return true; if (page > pgOsc3 || view.mode (page) == mWaveform) return false; for (auto& x : f) if (File (x).hasFileExtension ("wav;aif;aiff;flac;mp3;ogg")) return true; return false; }
     void filesDropped (const StringArray& f, int, int) override
     {
-        Array<File> q; for (auto& x : f) if (File (x).hasFileExtension ("wav;aif;aiff;flac;mp3;ogg")) q.add (File (x)); if (q.isEmpty() || page > pgOsc3) return; const int m = view.mode (page);
+        Array<File> q; for (auto& x : f) if (isPatch (x)) q.add (File (x)); if (! q.isEmpty()) { takePatches (q); return; } for (auto& x : f) if (File (x).hasFileExtension ("wav;aif;aiff;flac;mp3;ogg")) q.add (File (x)); if (q.isEmpty() || page > pgOsc3) return; const int m = view.mode (page);
         if (m == mParticle || m == mResonator) takeSamples (page, q, sub == 2 && pr.getSet (page) != builtInSet()); else { tell (pr.importTable (page, q[0], false)); setPage (page); }
     }
 

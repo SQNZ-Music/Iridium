@@ -1,4 +1,4 @@
-; Aufruf unter Windows: ISCC.exe /DVersion=0.20.0 installer\windows.iss   Ergebnis: bin\Osmia-Windows.exe
+; Aufruf unter Windows: ISCC.exe /DVersion=0.21.0 installer\windows.iss   Ergebnis: bin\Osmia-Windows.exe
 #ifndef Version
   #define Version "0.0.0"
 #endif

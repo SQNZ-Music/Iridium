@@ -1,4 +1,4 @@
-# Osmia 0.20
+# Osmia 0.21
 
 Software-Synthesizer als VST3, AU und eigenständige App. Aufbau und Verhalten orientieren sich an moderner Wavetable-Hardware. Die Kennlinien stammen aus eigenen Messungen am Gerät, Code, Wavetables, Presets und Gestaltung sind selbst gemacht.
 
@@ -37,7 +37,7 @@ Geht online bei GitHub, ein Windows-Rechner ist dafür nicht nötig: Reiter „A
 - Step-Sequencer mit 64 Schritten, 16 Tonleitern, Aufnahme und acht Parameterspuren
 - Komplex-Modulator mit zwei gezeichneten Kurven, auch als freie Hüllkurve
 - Unisono mit bis zu 8 Stimmen je Note (Verstimmung, Breite, versetzter Einsatz, auch als Ziel und Quelle in der Matrix), Glide bei jeder Note oder nur bei Legato
-- 16 Stimmen, 497 Klänge in 11 Gruppen und 16 Doppelklänge, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`, Windows: `%APPDATA%\Osmia\Presets`), eigene Samples und Wavetables je Oszillator
+- 16 Stimmen, 597 Klänge in 11 Gruppen und 16 Doppelklänge, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`, Windows: `%APPDATA%\Osmia\Presets`), eigene Samples und Wavetables je Oszillator
 
 Kernel-Oszillator mit sechs frei verschaltbaren Kernels, eigenen Hüllkurven, 5 Modulationsarten, 12 Vorlagen und fünf Makros.
 
@@ -46,6 +46,8 @@ Timbre-Seite je Oszillator: Brilliance, Keytrack, Phase, FX-Typ, Travel- und Wie
 Eigenes Material: Mit „Wavetable laden“ und „Samples laden“ oben rechts, oder Dateien ins Fenster ziehen. Wavetables mit 256 bis 2048 Werten je Welle werden erkannt (bis 128 Wellen), einzelne Wellen zum Sinus geblendet, andere Aufnahmen in 64 Wellen zerlegt. Bis zu 64 Samples je Oszillator verteilen sich nach Notennamen, Dateiangabe oder gemessener Tonhöhe auf die Tastatur (je höchstens 20 s, zusammen 240 s). Stereo-Samples bleiben stereo und zählen für den Speicher doppelt. Alles wird in Klang und Projekt mitgespeichert.
 
 „Wavetable laden“ und dann „Text sprechen“ macht aus einem Wort oder kurzen Satz eine sprechende Wavetable, deutsch oder englisch. Die Stimme klingt bewusst nach früher Sprachsynthese und ist komplett eigener Code.
+
+Hardware-Patches importieren: exportierte `.qpat`-Dateien ins Fenster ziehen oder auf der Klang-Seite „Patches importieren“ drücken, auch viele auf einmal. Osmia rechnet Oszillatoren, Kernels, Filter, Hüllkurven, LFOs, Matrix, Effekte, Arpeggiator, Sequencer und Layer in eigene Klänge um und legt sie unter „Eigene“ ab. Fehlen Samples, fragt es einmal nach dem Ordner und sucht sie dort nach Namen, auch in Unterordnern. Die Wavetables des Geräts stecken nicht in der Datei, dafür nimmt Osmia ähnliche eigene. Was ersetzt wurde oder fehlt, steht danach in `Import-Bericht.txt` im Klang-Ordner.
 
 Noch offen: Pads und XY-Feld, gemeinsamer Vorrat von 16 Stimmen, MIDI-Ausgabe von Arpeggiator und Sequencer. Ein Live-Eingang ist nicht vorgesehen.
 
