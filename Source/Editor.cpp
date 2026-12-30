@@ -352,6 +352,7 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
         }
         if (pr.live().on) for (int e = 0; e < kEnvs; ++e) { const float h = pr.live().env[e] * r.getHeight(); g.setColour (envCol[e]); g.fillRect (r.getRight() - 106 + (float) e * 18, r.getBottom() - h, 12.0f, h); }
     }
+    int lfoSpeed (int l) const { const float a = get (aud (l, aOn)); return a > 1.5f ? aud (l, aRatio) : a > 0.5f ? aud (l, aFreq) : osmia::lfo (l, get (osmia::lfo (l, lSync)) > 0.5f ? lDiv : lRate); }
     void lfo (Graphics& g, Rectangle<float> r)
     {
         for (int l = 0; l < kLfos; ++l)
@@ -359,8 +360,8 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
             auto a = lfoBox (r, l); const bool act = l == lfoSel; const auto c = envCol[l].withMultipliedAlpha (act ? 1.0f : 0.55f); const int sh = (int) get (osmia::lfo (l, 0)); const float am = get (osmia::lfo (l, 2)); g.setColour (act ? cell : cell.darker (0.55f)); g.fillRoundedRectangle (a, 4); if (act) { g.setColour (c); g.drawRoundedRectangle (a, 4, 1.2f); } a = a.reduced (12, 16);
             const float wp = get (osmia::lfo (l, lWarp)); const bool uni = get (osmia::lfo (l, lPol)) > 0.5f;
             auto w = [=] (float q) { static const float v[8] = { .3f, -.6f, .9f, -.1f, .55f, -.85f, .1f, -.35f }; float y; if (sh == 5) { const int k = (int) (q * 8) & 7; y = Lfo::form (5, q * 8 - std::floor (q * 8), wp, v[k], v[(k + 7) & 7]); } else y = Lfo::form (sh, q, wp, 0, 0); return uni ? am * 0.5f * (y + 1) : am * y; };
-            Path p; curve (p, a, w); area2 (g, p, a, a.getCentreY(), c); if (pr.live().on) { const float q = jlimit (0.0f, 0.999f, pr.live().lfo[l].load()); g.setColour (cream); g.fillEllipse (Rectangle<float> (9, 9).withCentre ({ a.getX() + q * a.getWidth(), a.getCentreY() - w (q) * a.getHeight() / 2 })); }
-            g.setColour (act ? cream : dim); g.setFont (font (14, act)); g.drawText ("LFO " + String (l + 1), a.translated (0, -14).withHeight (15), Justification::topLeft); g.drawText (par (osmia::lfo (l, get (osmia::lfo (l, lSync)) > 0.5f ? lDiv : lRate)).getCurrentValueAsText(), a.translated (0, -14).withHeight (15), Justification::topRight);
+            Path p; curve (p, a, w); area2 (g, p, a, a.getCentreY(), c); if (pr.live().on && get (aud (l, aOn)) < 0.5f) { const float q = jlimit (0.0f, 0.999f, pr.live().lfo[l].load()); g.setColour (cream); g.fillEllipse (Rectangle<float> (9, 9).withCentre ({ a.getX() + q * a.getWidth(), a.getCentreY() - w (q) * a.getHeight() / 2 })); }
+            g.setColour (act ? cream : dim); g.setFont (font (14, act)); g.drawText ("LFO " + String (l + 1), a.translated (0, -14).withHeight (15), Justification::topLeft); g.drawText (par (lfoSpeed (l)).getCurrentValueAsText(), a.translated (0, -14).withHeight (15), Justification::topRight);
         }
     }
     static Rectangle<float> lfoBox (Rectangle<float> r, int l) { const float w = (r.getWidth() - 24) / 3, h = (r.getHeight() - 12) / 2; return { r.getX() + (float) (l % 3) * (w + 12), r.getY() + (float) (l / 3) * (h + 12), w, h }; }
@@ -537,7 +538,7 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
         else if (page == pgFilter) { if (former) { formerView (g, r); hint = "Ziehen: seitlich Amount, hoch/runter Color"; } else { filter (g, r, modeCol[0]); hint = "Ziehen: seitlich Cutoff, hoch/runter Resonanz"; } }
         else if (page == pgEnv) { envelope (g, r); hint = "Punkte ziehen"; }
         else if (page == pgLfo && kxOn) { komplex (g, r); hint = u8 ("Punkte ziehen, mit Shift biegen, Doppelklick: Stufe halten"); }
-        else if (page == pgLfo) { lfo (g, r); hint = String::fromUTF8 ("Anklicken: LFO w\xc3\xa4hlen, seitlich ziehen: Speed"); }
+        else if (page == pgLfo) { lfo (g, r); hint = get (aud (lfoSel, aOn)) > 0.5f ? u8 ("Im H\xc3\xb6rbereich genau: Pitch, Cutoff, Level, Pan, Amp, Wavetable-Position, Waveform-Warp") : String::fromUTF8 ("Anklicken: LFO w\xc3\xa4hlen, seitlich ziehen: Speed"); }
         else if (page == pgFx) { effects (g, r); if (fxType() == fxEq) hint = "Punkte ziehen"; }
         else if (page == pgLayer && voicePage) { stack (g, r); hint = n16(); }
         else if (page == pgLayer) { layers (g, r); hint = lget (pLyMode) > 1.5f ? u8 ("R\xc3\xa4nder ziehen: Tastaturbereich") : String(); }
@@ -550,7 +551,7 @@ static void grid (Graphics& g, Rectangle<float> r, int nx, int ny)      // Messg
     {
         if (page <= pgOsc3) switch (mode (page)) { case mWavetable: return { -2, osc (page, oM0) }; case mParticle: return { osc (page, oM0), -1 }; case mWaveform: return { osc (page, oM0), osc (page, oM2) }; case mResonator: return { osc (page, oM3), osc (page, oM0) }; default: return { osc (page, oM0), osc (page, oM2) }; }
         if (page == pgFilter) return former ? std::pair<int, int> { pDfAmt, pDfCol } : grab ? std::pair<int, int> { pCut2, pRes2 } : std::pair<int, int> { pCut1, pRes1 };
-        if (page == pgLfo) return { osmia::lfo (lfoSel, get (osmia::lfo (lfoSel, lSync)) > 0.5f ? lDiv : lRate), -1 };
+        if (page == pgLfo) return { lfoSpeed (lfoSel), -1 };
         if (page == pgFx && fxType() == fxEq) { const int q = pEqLoF + (grab == 0 ? 0 : grab == 1 ? 2 : grab == 2 ? 5 : 8); return { q, q + 1 }; }
         if (page == pgEnv) return grab == 0 ? std::pair { env (tab, eA), -1 } : grab == 1 ? std::pair { env (tab, eD), env (tab, eS) } : std::pair { env (tab, eR), -1 };
         return { -1, -1 };
@@ -887,7 +888,7 @@ struct Panel : Component, Timer, FileDragAndDropTarget
         lfoPick->s.onValueChange = [this] { pickLfo ((int) lfoPick->s.getValue() - 1); show (pgLfo); }; bindEnv(); pickLfo (0);
     }
     void bindEnv() { const char* n[] = { "Attack", "Decay", "Sustain", "Release", "Velocity", "Amount" }; for (int r = 0; r < 2; ++r) { const int e = r ? envB[pair] : envA[pair]; for (int j = 0; j < 6 - r; ++j) kEnv[r][j]->bind (env (e, j), n[j], envCol[e]); } }
-    void pickLfo (int l) { view.lfoSel = l; lfoPick->s.setValue (l + 1, dontSendNotification); if (kLfo[1]) { kLfo[1]->bind (osmia::lfo (l, view.get (osmia::lfo (l, lSync)) > 0.5f ? lDiv : lRate), "Speed", envCol[l]); kLfo[2]->bind (osmia::lfo (l, 2), "Amount", envCol[l]); } if (page == pgLfo) MessageManager::callAsync ([sp = SafePointer<Panel> (this)] { if (sp && sp->page == pgLfo) sp->setPage (pgLfo); }); repaint(); }
+    void pickLfo (int l) { view.lfoSel = l; lfoPick->s.setValue (l + 1, dontSendNotification); if (kLfo[1]) { kLfo[1]->bind (view.lfoSpeed (l), "Speed", envCol[l]); kLfo[2]->bind (osmia::lfo (l, 2), "Amount", envCol[l]); } if (page == pgLfo) MessageManager::callAsync ([sp = SafePointer<Panel> (this)] { if (sp && sp->page == pgLfo) sp->setPage (pgLfo); }); repaint(); }
     String mname (int o, int j) { const int m = view.mode (o); if (m != mKernel) return macroName (m, j); const auto K = pr.getPatch (o); return String (kmacroName (K.data(), j)); }
     std::function<String()> mtext (int o, int j) { return [this, o, j] { const int m = view.mode (o); const bool alt = (m == mWavetable && j == 4 && (int) view.get (osc (o, oTrvM)) == 5) || (m == mParticle && j == 3 && view.get (osc (o, oPitM)) > 2.5f); return String (macroText (m, j, view.get (osc (o, oM0 + j)), alt)); }; }
     void bindOsc (int o)
@@ -967,7 +968,7 @@ struct Panel : Component, Timer, FileDragAndDropTarget
             const auto c = modeCol[4]; const bool sy = view.get (pKxSync) > 0.5f; lfoTabs(); knob (0, sy ? pKxDiv : pKxRate, sy ? "Speed Ratio" : "Speed", c); knob (1, pKxBlend, "Blend", c); knob (2, pKxWarp, "Warp", c); knob (3, pKxAmt, "Amount", c); knob (4, pKxEntropy, "Entropy", c); knob (5, pKxSlew, "Slew", c);
             cellRow ({ { pKxMode, "Mode" }, { pKxSync, "Sync" }, { pKxPhase, "Phase" }, { pKxDelay, "Delay" }, { pKxEnv, "Envelope" }, { pKxNA, "Schritte A" }, { pKxNB, "Schritte B" } }, c);
         }
-        else if (p == pgLfo) { lfoTabs(); const int l = view.lfoSel; const bool sy = view.get (osmia::lfo (l, lSync)) > 0.5f; knob (0, osmia::lfo (l, sy ? lDiv : lRate), sy ? "Speed Ratio" : "Speed", envCol[l]); knob (1, osmia::lfo (l, 2), "Amount", envCol[l]); knob (2, osmia::lfo (l, lWarp), "Warp", envCol[l]); knob (3, pGlide, "Glide", cream); knob (4, pBend, "Pitchbend", cream); knob (5, pPitchVar, "PitchVar", cream); cellRow ({ { osmia::lfo (l, 0), "LFO " + String (l + 1) + " Form" }, { osmia::lfo (l, lPol), "Polarity" }, { osmia::lfo (l, lSync), "Sync" }, { osmia::lfo (l, lMode), "Mode" }, { osmia::lfo (l, lPhase), "Phase" }, { osmia::lfo (l, lDelay), "Delay" }, { osmia::lfo (l, lFade), "Attack" }, { osmia::lfo (l, lDecay), "Decay" } }, envCol[l]); }
+        else if (p == pgLfo) { lfoTabs(); const int l = view.lfoSel; const bool sy = view.get (osmia::lfo (l, lSync)) > 0.5f; const int au = (int) view.get (aud (l, aOn)); knob (0, view.lfoSpeed (l), au == 2 ? u8 ("Verh\xc3\xa4ltnis") : String (au ? "Frequenz" : sy ? "Speed Ratio" : "Speed"), envCol[l]); knob (1, osmia::lfo (l, 2), "Amount", envCol[l]); knob (2, osmia::lfo (l, lWarp), "Warp", envCol[l]); knob (3, pGlide, "Glide", cream); knob (4, pBend, "Pitchbend", cream); knob (5, pPitchVar, "PitchVar", cream); std::vector<std::pair<int, String>> lc { { osmia::lfo (l, 0), "LFO " + String (l + 1) + " Form" }, { aud (l, aOn), "Audio" }, { osmia::lfo (l, lPol), "Polarity" }, au ? std::pair<int, String> { aud (l, aFine), "Fine" } : std::pair<int, String> { osmia::lfo (l, lSync), "Sync" }, { osmia::lfo (l, lMode), "Mode" }, { osmia::lfo (l, lPhase), "Phase" }, { osmia::lfo (l, lDelay), "Delay" }, { osmia::lfo (l, lFade), "Attack" }, { osmia::lfo (l, lDecay), "Decay" } }; if (au) lc.erase (lc.begin() + 4); cellRow (lc, envCol[l]); }
         else if (p == pgMatrix) { for (int s = 0; s < 8; ++s) { auto* r = rows.add (new Row (pr, bank * 8 + s)); addAndMakeVisible (r); r->setBounds (60, top + 38 + s * 34, W - 120, 29); } tabRow ({ "1-8", "9-16", "17-24", "25-32", "33-40" }, bank, low + 6, [this] (int i) { bank = i; }); }
         else if (p == pgLayer && view.voicePage)
         {
@@ -1021,7 +1022,7 @@ struct Panel : Component, Timer, FileDragAndDropTarget
     }
     // Jeder Effekttyp nur einmal: derselbe Typ auf einem anderen Platz wird frei
     void once (Cell* q, int slot) { q->c->onChange = [this, slot] { const int t = (int) view.get (pFx1 + slot); if (t) for (int k = 0; k < 5; ++k) if (k != slot && (int) view.get (pFx1 + k) == t) put (pFx1 + k, 0); }; }
-    int shape() const { int h = 0; for (int k = 0; k < 5; ++k) h = h * 11 + (int) view.get (pFx1 + k); for (int q : { (int) pDlySync, (int) pDlyLink, (int) pTrSync, (int) pKxSync, (int) pPhModel }) h = h * 2 + (view.get (q) > 0.5f); for (int l = 0; l < kLfos; ++l) h = h * 2 + (view.get (osmia::lfo (l, lSync)) > 0.5f); return h; }      // aendert sich, wenn andere Regler gebraucht werden
+    int shape() const { uint32 h = 0; for (int k = 0; k < 5; ++k) h = h * 11 + (uint32) view.get (pFx1 + k); for (int q : { (int) pDlySync, (int) pDlyLink, (int) pTrSync, (int) pKxSync, (int) pPhModel }) h = h * 2 + (view.get (q) > 0.5f); for (int l = 0; l < kLfos; ++l) h = h * 7 + (uint32) (view.get (osmia::lfo (l, lSync)) > 0.5f) + 2 * (uint32) view.get (aud (l, aOn)); return (int) h; }      // aendert sich, wenn andere Regler gebraucht werden
     void timerCallback() override
     {
         { const bool two = pr.main().layerMode() > 0; for (auto* b : lay) b->setVisible (two); if (! two && &pr != &pr.main() && switchLayer) switchLayer (0); }

@@ -465,3 +465,23 @@ Sweeping Gears 16.0
 Formant Machine 11.0
 Velvet Rotor 6.0
 Quantised Brass 7.5
+Acid Hornet 11.5
+Throat Drone 9.5
+Sub Reactor 15.5
+Steel Growl 13.0
+Laser Wasp 5.0
+Robot Tenor 14.5
+Crystal Thorn 11.5
+Audio Tines 4.5
+Ring Harmonium 12.0
+Golden Ratio Bell 4.5
+Ringed Tubes 15.5
+Rubber Circuit 12.0
+Bent Marimba 17.5
+Shimmer Orbit 7.0
+Wavetable Storm 7.5
+Frozen Radio 13.5
+Tidal Metal 5.0
+Gear Shift FM 9.0
+Torn Velvet 8.0
+Ring Snare 21.5

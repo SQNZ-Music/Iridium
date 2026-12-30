@@ -29,6 +29,7 @@ enum OscP { oMode, oTable, oSemi, oFine, oM0, oM1, oM2, oM3, oM4, oLevel, oPan, 
             oExc = oMap + 6, oDcy, kOscP };                                   // Anreger des Resonators
 enum EnvP { eA, eD, eS, eR, eVel, eAmt, eDly, eLoop, kEnvP };
 enum LfoP { lShape, lRate, lAmt, lWarp, lPol, lFade, lSync, lDiv, lMode, lPhase, lDelay, lDecay, kLfoP };
+enum AudP { aOn, aFreq, aRatio, aFine, kAudP };                               // LFO im Hoerbereich: aus, freie Frequenz, Verhaeltnis zur Taste
 enum P
 {
     pLink = kOscs * kOscP, pDrive, pKey1, pKey2, pCut1, pRes1, pType1, pCut2, pRes2, pType2, pModel1, pModel2,
@@ -47,13 +48,21 @@ enum P
     pSeqN = pArpS1 + 16, pSeqDir, pSeqReset, pSeqScale, pSeqRoot,
     pKxRate, pKxSync, pKxDiv, pKxBlend, pKxWarp, pKxAmt, pKxEntropy, pKxSlew, pKxMode, pKxPhase, pKxDelay, pKxEnv, pKxNA, pKxNB,
     pCtl0, pLyMode = pCtl0 + kSlots * 2, pLyCtl, pLyLo1, pLyHi1, pLyLo2, pLyHi2, pLyVoc1, pLyVoc2, pLyVol1, pLyPan1, pLyTr1, pLyVol2, pLyPan2, pLyTr2,      // gelten fuer das ganze Instrument, nicht je Layer
-    pDrGain, pPhModel, pPhQ, pPhShape, pFlShape, pCoIn,
+    pDrGain, pPhModel, pPhQ, pPhShape, pFlShape, pCoIn, pAud0, pAudEnd = pAud0 + kLfos * kAudP - 1,
     pMaster, pPatch,               // pCtl0: je Slot Controller und dessen Staerke
     kParams
 };
 inline int osc (int o, int p) { return o * kOscP + p; }
 inline int env (int e, int p) { return pEnv0 + e * kEnvP + p; }
 inline int lfo (int l, int p) { return pLfo0 + l * kLfoP + p; }
+inline int aud (int l, int p) { return pAud0 + l * kAudP + p; }
+struct AudRatio { const char* name; float x; };
+inline const std::vector<AudRatio>& audRatios()
+{
+    static const std::vector<AudRatio> r { { "1 : 8", 0.125f }, { "1 : 4", 0.25f }, { "1 : 3", 1 / 3.0f }, { "1 : 2", 0.5f }, { "2 : 3", 2 / 3.0f }, { "3 : 4", 0.75f }, { "1 : 1", 1 }, { "5 : 4", 1.25f }, { "4 : 3", 4 / 3.0f }, { "1,414 : 1", 1.41421356f }, { "3 : 2", 1.5f }, { "1,618 : 1", 1.618034f }, { "7 : 4", 1.75f }, { "2 : 1", 2 }, { "5 : 2", 2.5f }, { "2,76 : 1", 2.756f },
+                                           { "3 : 1", 3 }, { "7 : 2", 3.5f }, { "4 : 1", 4 }, { "5 : 1", 5 }, { "5,4 : 1", 5.404f }, { "6 : 1", 6 }, { "7 : 1", 7 }, { "8 : 1", 8 }, { "9 : 1", 9 }, { "11 : 1", 11 }, { "13 : 1", 13 }, { "16 : 1", 16 } }; return r;
+}
+constexpr int kAudOne = 6;
 
 enum Mode { mWavetable, mWaveform, mParticle, mResonator, mKernel };
 enum Src { sOff, sLfo1, sEnvF1 = sLfo1 + kLfos, sEnvF2, sFree1, sFree2, sFree3, sEnvAmp, sVel, sWheel, sTouch, sKey, sRandom, sKomplex, sBend, sPedal, sExpr, sBreath, sRandUni, sConst, sSeq1, sUniPos = sSeq1 + 8, kSrc };
@@ -264,6 +273,7 @@ if (e == 0) { f (s + "v", n + " Velocity", 0, 1, 0);  f (s + "m", n + " Amount",
         i ("ly_vc1", "Layer 1 Voices", 1, 16, 16);  i ("ly_vc2", "Layer 2 Voices", 1, 16, 16);  for (int k = 1; k <= 2; ++k) { f ("ly_vol" + S (k), "Layer " + S (k) + " Volume", -48, 6, 0, -9, "dB");  f ("ly_pan" + S (k), "Layer " + S (k) + " Pan", -1, 1, 0);  i ("ly_tr" + S (k), "Layer " + S (k) + " Transpose", -36, 36, 0); }
         f ("dr_gn", "Drive Gain", -20, 20, 0, 0, "dB");  c ("ph_md", "Phaser Model", { "Classic", "Dual", "Spread" }, 0);  f ("ph_q", "Phaser Width", 0, 1, 0.5f);  c ("ph_sh", "Phaser Shape", { "Sine", "Triangle" }, 0);
         c ("fl_sh", "Flanger Shape", { "Sine", "Triangle" }, 0);  f ("co_in", "Compressor Input", -30, 30, 0, 0, "dB");
+        { Names n; for (auto& r : audRatios()) n.push_back (r.name); for (int l = 1; l <= kLfos; ++l) { auto s = "lfo" + S (l) + "_a", t = "LFO " + S (l) + " Audio"; c (s + "u", t, { "Off", "Free", "Key" }, 0);  f (s + "f", t + " Freq", 20, 5000, 220, 320, "Hz ");  c (s + "r", t + " Ratio", n, kAudOne);  f (s + "t", t + " Fine", -100, 100, 0, 0, "ct"); } }
         f ("vol", "Master Volume", -40, 6, -6, 0, "dB");  f ("plvl", "Preset Level", -24, 24, 0, 0, "dB");      // Master gehoert dem Spieler, Preset Level dem Klang
         return d;
     }();
@@ -455,8 +465,22 @@ struct Lfo
     }
     float out (const float* p, float t) const        // t = Zeit seit Notenanfang fuer Delay, Attack, Decay
     {
-        float y = form ((int) p[lShape], ph, p[lWarp], held, old) * p[lAmt]; if (p[lPol] > 0.5f) y = 0.5f * (y + p[lAmt]);
-        t -= p[lDelay]; if (t < 0) return 0; if (p[lFade] > 0.001f) y *= std::min (1.0f, t / p[lFade]); if (p[lDecay] < 29.9f) y *= std::max (0.0f, 1 - std::max (0.0f, t - p[lFade]) / p[lDecay]); return y;
+        float y = form ((int) p[lShape], ph, p[lWarp], held, old) * p[lAmt]; if (p[lPol] > 0.5f) y = 0.5f * (y + p[lAmt]); return y * swell (p, t);
+    }
+    static float swell (const float* p, float t) { t -= p[lDelay]; if (t < 0) return 0; float y = 1; if (p[lFade] > 0.001f) y *= std::min (1.0f, t / p[lFade]); if (p[lDecay] < 29.9f) y *= std::max (0.0f, 1 - std::max (0.0f, t - p[lFade]) / p[lDecay]); return y; }
+
+    // Hoerbereich: ein Block Abtastwerte. Spruenge von Rechteck und Saegezahn werden geglaettet. dc = Mittelwert der Form, fuer FM ohne Verstimmung
+    float dc = 0, dcW = 9; int dcS = -1;
+    void fast (float* y, const float* p, float inc, Rng& r)
+    {
+        const int s = (int) p[lShape]; const float w = p[lWarp], d = 0.5f + 0.48f * w; inc = std::clamp (inc, 0.0f, 0.45f);
+        if (s != dcS || w != dcW) { dcS = s; dcW = w; dc = 0; if (s < 5) { for (int i = 0; i < 128; ++i) dc += form (s, ((float) i + 0.5f) / 128, w, 0, 0); dc /= 128; } }
+        auto blep = [inc] (float q) { if (q < inc) { const float t = q / inc; return t + t - t * t - 1; } if (q > 1 - inc) { const float t = (q - 1) / inc; return t * t + t + t + 1; } return 0.0f; };
+        for (int i = 0; i < kBlock; ++i)
+        {
+            float v = form (s, ph, w, held, old); if (s == 2) { float q = ph - d; if (q < 0) q += 1; v += blep (ph) - blep (q); } else if (s == 3) v += blep (ph); else if (s == 4) v -= blep (ph);
+            y[i] = p[lPol] > 0.5f ? 0.5f * (v + 1) : v; ph += inc; if (ph >= 1) { ph -= 1; old = held; held = r.next(); }
+        }
     }
 };
 
@@ -522,24 +546,27 @@ inline float driveCurve (int model, float amount, float x)
 }
 
 //==============================================================================
+// Modulation im Hoerbereich, je ein Wert pro Abtastwert. Leere Zeiger: keine. pitch = Faktor auf die Frequenz (auch negativ), top = sein groesster Betrag
+struct Fast { const float *pitch = nullptr, *mac = nullptr, *gain = nullptr, *pan = nullptr; float top = 1, span = 0; };
 struct Osc
 {
     static constexpr int kGrains = 16, kModes = 32; static constexpr float kKernGain = 1.17f;      // gegen den Saegezahn aus Messung 3 abgeglichen
     std::array<float, kUni> ph {}, last {}, jit {}; Kernels ker;
     struct Grain { double pos = 0; float inc = 0, age = 0, dur = 0, l = 0, r = 0; bool on = false; };
     std::array<Grain, kGrains> gr {}; float spawn = 1;
-    std::array<float, kModes> y1 {}, y2 {}; float exc = 0, repT = 0; int rep = 0; Rng hit;
+    std::array<float, kModes> y1 {}, y2 {}, wo {}; float exc = 0, repT = 0; int rep = 0; Rng hit;
     Svf nz[2]; float pk[2][3] {}, png = 0, var = 0; int lane = 0; std::array<float, kUni> held {}, clk {}, dcq {}; float rise = 0, lim = 0, hitT = 0; double spos = 0; bool sfresh = true; int zone = 0;
     float gL = 0, gR = 0, trav = 0;
 
+    void prepare() { for (auto& b : dlb) b.assign (8192, 0); dlm = dlp = 0; }
     void start (Rng& r, const float* p)
     {
         const bool wf = (int) p[oMode] == mWaveform, rst = p[oRst] > 0.5f; const float first = wf ? (rst ? 0 : r.uni()) : p[oPhase] > 0.999f ? r.uni() : p[oPhase];     // Phase ganz aufgedreht: frei laufend
         for (size_t u = 0; u < kUni; ++u) { ph[u] = u && ! (wf && rst) ? r.uni() : first; last[u] = jit[u] = held[u] = dcq[u] = 0; clk[u] = 1; }
         rise = lim = hitT = 0; sfresh = true;
-        ker.start (r);
+        ker.start (r); if (dlm > 0) for (auto& b : dlb) std::fill (b.begin(), b.end(), 0.0f); dlm = dlp = 0;
         for (auto& g : gr) g.on = false;
-        spawn = 1; y1.fill (0); y2.fill (0); exc = 1; hit = Rng(); repT = 0; rep = 0; gL = gR = trav = 0; nz[0].reset(); nz[1].reset();
+        spawn = 1; y1.fill (0); y2.fill (0); wo.fill (0); exc = 1; hit = Rng(); repT = 0; rep = 0; gL = gR = trav = 0; nz[0].reset(); nz[1].reset();
     }
 
     // Wellenform mit Warp, wie sie klingt und wie das Display sie zeichnet. sh: 0 Saw, 1 Sine, 2 Triangle, 3 Square
@@ -561,18 +588,30 @@ struct Osc
         return grain (q) + grain (q - 1);
     }
 
+    std::vector<float> dlb[2]; size_t dlw = 0; float dlp = 0, dlm = 0;      // Resonator: Frequenzhub ueber eine bewegte Verzoegerung
+    void bendDelay (float* l, float* r, const Fast& z, float sr)
+    {
+        if (dlb[0].empty()) return; const float to = std::min (z.span + 3, 4000.0f), leak = 1 - 20 / sr; if (dlm == 0) dlm = to;      // die Mitte folgt dem Hub langsam, damit sich die Tonhoehe nicht verzieht
+        for (int i = 0; i < kBlock; ++i)
+        {
+            dlm += std::clamp (to - dlm, -0.02f, 0.02f); const float mid = dlm; dlb[0][dlw] = l[i]; dlb[1][dlw] = r[i]; dlp = std::clamp ((dlp + 1 - z.pitch[i]) * leak, -mid + 2, mid); const float x = (float) dlw - (mid + dlp); const float fl = std::floor (x), t = x - fl; const size_t k = (size_t) ((int) fl + 16384);
+            auto rdl = [&] (const std::vector<float>& b) { const float a = b[(k - 1) & 8191], c = b[k & 8191], e = b[(k + 1) & 8191], g = b[(k + 2) & 8191]; return c + 0.5f * t * (e - a + t * (2 * a - 5 * c + 4 * e - g + t * (3 * (c - e) + g - a))); };
+            l[i] = rdl (dlb[0]); r[i] = rdl (dlb[1]); dlw = (dlw + 1) & 8191;
+        }
+    }
+
     // m = die fuenf Klangregler nach Modulation
-    void render (float* L, float* R, const float* p, const float* m, float level, float panPos, float hz, float sr, const Tables::Wave& tab, const Tables::Wave& own, const Zone* zn, Rng& rng, const float* K, float note, float vel, bool gate)
+    void render (float* L, float* R, const float* p, const float* m, float level, float panPos, float hz, float sr, const Tables::Wave& tab, const Tables::Wave& own, const Zone* zn, Rng& rng, const float* K, float note, float vel, bool gate, const Fast& z = {})
     {
         const float pan = (std::clamp (panPos, -1.0f, 1.0f) + 1) * 0.25f * kPi, tL = level * std::cos (pan) * 1.2f, tR = level * std::sin (pan) * 1.2f;
         if (tL + tR + gL + gR < 1e-5f) { gL = tL; gR = tR; return; }
         float bl[kBlock] = {}, br[kBlock] = {};
         switch ((int) p[oMode])
         {
-            case mWaveform: waveform (bl, br, p, m, hz, sr, p[oSpread], rng); break;
-            case mParticle: if (zn) particles (bl, br, p, m, p[oWarp], hz, sr, p[oSpread], *zn, rng); break;
-            case mResonator: resonator (bl, br, p, m, hz, sr, p[oSpread], zn, rng); break;
-            case mKernel: { ker.own = own; float a[kBlock] = {}, b[kBlock] = {}; ker.render (a, b, kBlock, K, m, hz, sr, (int) p[oUnison], detuneCents (p[oDetune]), p[oSpread], note, vel, gate, false, rng); for (int i = 0; i < kBlock; ++i) { bl[i] += a[i] * kKernGain; br[i] += b[i] * kKernGain; } break; }
+            case mWaveform: waveform (bl, br, p, m, hz, sr, p[oSpread], rng, z); break;
+            case mParticle: if (zn) particles (bl, br, p, m, p[oWarp], hz, sr, p[oSpread], *zn, rng, z.pitch); break;
+            case mResonator: resonator (bl, br, p, m, hz, sr, p[oSpread], zn, rng); if (z.pitch) bendDelay (bl, br, z, sr); break;
+            case mKernel: { ker.own = own; float a[kBlock] = {}, b[kBlock] = {}; ker.render (a, b, kBlock, K, m, hz, sr, (int) p[oUnison], detuneCents (p[oDetune]), p[oSpread], note, vel, gate, false, rng, z.pitch); for (int i = 0; i < kBlock; ++i) { bl[i] += a[i] * kKernGain; br[i] += b[i] * kKernGain; } break; }
             default:
             {
                 const int uni = (int) p[oUnison]; const float norm = 1.414f / std::sqrt ((float) uni);
@@ -580,12 +619,14 @@ struct Osc
                 {
                     const float x = uni > 1 ? 2.0f * (float) u / (float) (uni - 1) - 1 : 0, inc = std::min (0.45f, hz * std::exp2 (x * detuneCents (p[oDetune]) * 0.5f / 1200) / sr);
                     const float sp = (x * p[oSpread] + 1) * 0.25f * kPi, ul = std::cos (sp) * norm, ur = std::sin (sp) * norm; float o[kBlock];
-                    wavetable (o, (size_t) u, inc, tab, p, m, std::exp2 (spectrumOct (m[1]) + (p[oKtrk] - 1) * (note - 60) / 12), sr, rng);
+                    wavetable (o, (size_t) u, inc, tab, p, m, std::exp2 (spectrumOct (m[1]) + (p[oKtrk] - 1) * (note - 60) / 12), sr, rng, z);
                     for (int i = 0; i < kBlock; ++i) { bl[i] += o[i] * ul; br[i] += o[i] * ur; }
                 }
             }
         }
         const float dL = (tL - gL) / kBlock, dR = (tR - gR) / kBlock;
+        if (z.gain) for (int i = 0; i < kBlock; ++i) { bl[i] *= z.gain[i]; br[i] *= z.gain[i]; }
+        if (z.pan) { for (int i = 0; i < kBlock; ++i) { const float a = (std::clamp (panPos + z.pan[i], -1.0f, 1.0f) + 1) * 0.25f * kPi, g = level * 1.2f; L[i] += bl[i] * g * std::cos (a); R[i] += br[i] * g * std::sin (a); } gL = tL; gR = tR; return; }
         for (int i = 0; i < kBlock; ++i) { gL += dL; gR += dR; L[i] += bl[i] * gL; R[i] += br[i] * gR; }
     }
 
@@ -593,24 +634,24 @@ private:
     // Stufenhoehe von Reduce und Truncate, bezogen auf eine voll ausgesteuerte Welle, gemessen: beide runden Werte, nur mit anderem Nullpunkt
     static constexpr float kWtRef = 1.2f * kUnit;             // Vollpegel der Wavetable gegen den Saegezahn
     static float quantStep (float x, bool trunc) { static const float S[2][6] = { { 0.004f, 0.0118f, 0.0233f, 0.0616f, 0.246f, 1.38f }, { 0.004f, 0.0238f, 0.0667f, 0.1165f, 0.257f, 0.688f } }; const float* T = S[trunc]; const float q = std::clamp (x, 0.0f, 1.0f) * 5; const int i = std::min (4, (int) q); return T[i] * std::pow (T[i + 1] / T[i], q - (float) i); }
-    void wavetable (float* o, size_t u, float inc, const Tables::Wave& table, const float* p, const float* m, float s, float sr, Rng& rng)
+    void wavetable (float* o, size_t u, float inc, const Tables::Wave& table, const float* p, const float* m, float s, float sr, Rng& rng, const Fast& fz)
     {
         const int qual = (int) p[oQual], fx = m[2] > 0.001f ? (int) p[oFx] : 1; const float qs = quantStep (m[2], fx == 4), dck = 1 - std::exp (-kTwoPi * 10 / sr); const float bend = p[oWarp], bril = p[oBril]; s = std::clamp (s, 0.03f, 32.0f);
         const float nzA = m[3] * m[3], a = 1 - std::exp (-kTwoPi * 2500 / sr);
-        const int mip = qual == 3 ? 0 : Tables::mipFor (inc * std::max (1.0f, s) * (1 + 2 * bend)); float& q = ph[u];
+        const int mip = qual == 3 ? 0 : Tables::mipFor (std::min (0.49f, inc * fz.top) * std::max (1.0f, s) * (1 + 2 * bend)); float& q = ph[u];
         const float tick = qual == 2 ? std::min (1.0f, 9000 / sr) : 1;                                               // Harsh: fester, zu langsamer Takt, erzeugt unharmonische Anteile
         for (int i = 0; i < kBlock; ++i)
         {
             float z = q; if (nzA > 1e-5f) { jit[u] += a * (rng.next() - jit[u]); z += jit[u] * nzA * 0.6f; z -= std::floor (z); }
             if (qual == 1) z = std::floor (z * 128) / 128;
-            float v;
-            if (tick < 0.999f) { clk[u] += tick; if (clk[u] >= 1) { clk[u] -= std::floor (clk[u]); held[u] = wt (table, mip, m[0], bend, s, z, bril); } v = held[u]; } else v = wt (table, mip, m[0], bend, s, z, bril);
+            float v; const float at = fz.mac ? std::clamp (m[0] + fz.mac[i], 0.0f, 1.0f) : m[0];
+            if (tick < 0.999f) { clk[u] += tick; if (clk[u] >= 1) { clk[u] -= std::floor (clk[u]); held[u] = wt (table, mip, at, bend, s, z, bril); } v = held[u]; } else v = wt (table, mip, at, bend, s, z, bril);
             if (qual == 1) v = std::round (v * 100) / 100;                                                              // Legacy: 128 Stuetzstellen, rund 8 Bit
             switch (fx) { case 0: v = driveCurve (0, m[2], v * kWtRef) * (0.7f / kWtRef); break; case 2: v = std::clamp (v * (1 + 7 * m[2]), -1.0f, 1.0f) * 0.7f / (1 + 0.5f * m[2]); break; case 3: v = std::trunc (v / qs + 0.5f) * qs * 0.7f; dcq[u] += dck * (v - dcq[u]); v -= dcq[u]; break; case 4: v = std::trunc (v / qs) * qs * 0.7f; break; default: v *= 0.7f; }
-            o[i] = v; q += inc; if (q >= 1) q -= 1;
+            o[i] = v; if (fz.pitch) { q += inc * fz.pitch[i]; q -= std::floor (q); } else { q += inc; if (q >= 1) q -= 1; }
         }
     }
-    void waveform (float* l, float* r, const float* p, const float* m, float hz, float sr, float spread, Rng& rng)
+    void waveform (float* l, float* r, const float* p, const float* m, float hz, float sr, float spread, Rng& rng, const Fast& fz)
     {
         const int s0 = shapeOf (m[0]); const float count = 1 + 7 * m[1], ratio = syncRatio (m[4]), warp = m[2];
         if (s0 < 4)
@@ -622,9 +663,19 @@ private:
                 const float w = std::clamp (count - (float) u, 0.0f, 1.0f); if (w <= 0) break;
                 const float pos = u == 0 ? 0 : ((u & 1) ? 1.0f : -1.0f) * (float) ((u + 1) / 2) / 4, inc = std::min (0.45f, hz * std::exp2 (pos * detuneCents (m[3]) / 1200 + p[oSt1 + (u & 3)] / 12) / sr);
                 const float sp = (pos * spread + 1) * 0.25f * kPi, ul = std::cos (sp) * norm * w, ur = std::sin (sp) * norm * w; float& q = ph[(size_t) u];
-                const int mip = Tables::mipFor (inc * ratio), mb = Tables::mipFor (inc * ratio * (1 + 3 * std::abs (2 * warp - 1)));
+                const int mip = Tables::mipFor (std::min (0.49f, inc * fz.top) * ratio), mb = Tables::mipFor (std::min (0.49f, inc * fz.top) * ratio * (1 + 3 * std::abs (2 * warp - 1)));
                 auto f = [&] (float z) { return shape (s0, z, warp, s0 == 1 || s0 == 2 ? mb : mip); };
                 const bool sync = ratio > 1.001f; const float jump = sync ? f (0) - f (ratio) : 0;
+                if (fz.pitch || fz.mac)
+                {
+                    for (int i = 0; i < kBlock; ++i)
+                    {
+                        const float w = fz.mac ? std::clamp (warp + fz.mac[i], 0.0f, 1.0f) : warp, dq = inc * (fz.pitch ? fz.pitch[i] : 1), ad = std::max (1e-6f, std::abs (dq)); auto fw = [&] (float x) { return shape (s0, x, w, s0 == 1 || s0 == 2 || fz.mac ? mb : mip); };
+                        float v = fw (q * ratio); if (sync) { const float j = (fw (0) - fw (ratio)) * (dq < 0 ? -1.0f : 1.0f), z = dq < 0 ? 1 - q : q; if (z < ad) { const float t = z / ad; v += 0.5f * j * (t + t - t * t - 1); } else if (z > 1 - ad) { const float t = (z - 1) / ad; v += 0.5f * j * (t * t + t + t + 1); } }
+                        l[i] += v * ul; r[i] += v * ur; q += dq; q -= std::floor (q); if (q >= 1) q = 0;
+                    }
+                    continue;
+                }
                 for (int i = 0; i < kBlock; ++i)
                 {
                     float v = f (q * ratio);
@@ -654,7 +705,7 @@ private:
     // Normale Wiedergabe ohne Koerner, Position ist der Startpunkt. Loop blendet das Ende weich in den Anfang.
     static float hermite (const std::vector<float>& d, double z) { const auto k = (size_t) z; const float t = (float) (z - (double) k), a = d[k ? k - 1 : 0], b = d[k], c = d[k + 1], e = d[k + 2]; return b + 0.5f * t * (c - a + t * (2 * a - 5 * b + 4 * c - e + t * (3 * (b - c) + e - a))); }
     // Stereo-Regler in Grundstellung: volle Breite
-    void sampler (float* l, float* r, float start, double inc, bool loop, float spread, const Zone& zn)
+    void sampler (float* l, float* r, float start, double inc, bool loop, float spread, const Zone& zn, const float* fm = nullptr)
     {
         const auto& d = zn.s->data; const bool two = zn.s->stereo(); const float width = std::min (1.0f, spread / 0.6f);
         if (d.size() < 64) return; const double N = (double) d.size() - 3; double A = 0, B = N; if (loop && zn.lb > zn.la + 8) { A = std::min (zn.la, N - 16); B = std::min (zn.lb, N); }
@@ -664,15 +715,15 @@ private:
         {
             if (spos >= B) { if (! loop) return; const double a = own ? A : xf; spos = a + std::fmod (spos - B, B - a); }
             auto read = [&] (const std::vector<float>& b) { float v = hermite (b, spos); if (const double e = B - xf; spos > e && xf > 1) { const float w = (float) ((spos - e) / xf); v = loop ? v + w * (hermite (b, (own ? A - xf : 0) + spos - e) - v) : v * (1 - w); } return v * 0.6f; };
-            if (two) { const float a = read (d), b = read (zn.s->right), m = 0.5f * (a + b), z = 0.5f * (a - b) * width; l[i] += m + z; r[i] += m - z; } else { const float v = read (d); l[i] += v; r[i] += v; } spos += inc;
+            if (two) { const float a = read (d), b = read (zn.s->right), m = 0.5f * (a + b), z = 0.5f * (a - b) * width; l[i] += m + z; r[i] += m - z; } else { const float v = read (d); l[i] += v; r[i] += v; } spos = fm ? std::max (0.0, spos + inc * fm[i]) : spos + inc;
         }
     }
     static float rootHz (const Zone& z) { return 440.0f * std::exp2 (((float) z.root - 69) / 12); }
-    void particles (float* l, float* r, const float* p, const float* m, float jitter, float hz, float sr, float spread, const Zone& zn, Rng& rng)
+    void particles (float* l, float* r, const float* p, const float* m, float jitter, float hz, float sr, float spread, const Zone& zn, Rng& rng, const float* fm = nullptr)
     {
         const auto& s = *zn.s; const float root = rootHz (zn); const bool two = s.stereo();
         const double N = (double) s.data.size(); if (N < 64) return;
-        const int sm = (int) p[oSmpM], pm = (int) p[oPitM]; if (sm) { sampler (l, r, m[0], hz / root * s.rate / sr, sm == 2, spread, zn); return; }
+        const int sm = (int) p[oSmpM], pm = (int) p[oPitM]; if (sm) { sampler (l, r, m[0], hz / root * s.rate / sr, sm == 2, spread, zn, fm); return; }
         const float dur = 0.012f * std::pow (250.0f / 12, m[2]) * sr, count = 1 + 7 * m[1], lev = 1.1f / std::sqrt (0.6f + 0.4f * count);
         float ra = std::max (0.02f, 2 * p[oGAtk]), rd_ = std::max (0.02f, 2 * p[oGDec]); if (const float t = ra + rd_; t > 1) { ra /= t; rd_ /= t; }      // Grundstellung .25/.25: durchgehend gewoelbt
         for (int i = 0; i < kBlock; ++i)
@@ -692,7 +743,7 @@ private:
             {
                 const size_t k = (size_t) g.pos; if (g.age >= g.dur || k + 1 >= s.data.size()) { g.on = false; continue; }
                 const float fr = (float) (g.pos - (double) k), u = std::min (std::min (g.age / (ra * g.dur), (g.dur - g.age) / (rd_ * g.dur)), 1.0f), x = 1 - u, w = (1 - x * x) * (1 - x * x), v = (s.data[k] + fr * (s.data[k + 1] - s.data[k])) * w * lev;
-                l[i] += v * g.l; r[i] += (two ? (s.right[k] + fr * (s.right[k + 1] - s.right[k])) * w * lev : v) * g.r; g.pos += g.inc; g.age += 1;
+                l[i] += v * g.l; r[i] += (two ? (s.right[k] + fr * (s.right[k + 1] - s.right[k])) * w * lev : v) * g.r; g.pos = fm ? std::max (0.0, g.pos + g.inc * fm[i]) : g.pos + g.inc; g.age += 1;
             }
         }
     }
@@ -720,7 +771,9 @@ private:
             const float k = (float) (k0 + 1), f = hz * partialPos (k, sp, base, (int) p[oSprM]); if (f > 0.45f * sr) break;
             const float w = kTwoPi * f / sr, z = (float) k0, rr = std::exp (-std::min (3.0f, rate * std::exp (qe * z / (1 + 0.0325f * z)))), c1 = 2 * rr * std::cos (w), c2 = -rr * rr;
             const float g = std::sin (w) * mute * (md * (1 + sk * sk) / (1 + 2 * sk * sk * z) * tone (k0 + 1, m[0], cm) + (k0 ? 0 : boost)) / std::sqrt (1 + f * f * h0 * h0) * kReso, pn = ((k0 & 1 ? 1.0f : -1.0f) * (k0 ? spread : 0) + 1) * 0.25f * kPi, pl = std::cos (pn), pr = std::sin (pn);
-            float &a = y1[(size_t) k0], &b = y2[(size_t) k0];
+            float &a = y1[(size_t) k0], &b = y2[(size_t) k0], &was = wo[(size_t) k0];
+            if (was > 0 && std::abs (w - was) > 0.004f * was) { const float s = (b - a * std::cos (was)) / std::sin (was); b = a * std::cos (w) + s * std::sin (w); }      // Frequenzsprung: Schwingung mit gleicher Staerke weiterfuehren, sonst schaukelt sie sich auf
+            was = w;
             for (int i = 0; i < kBlock; ++i) { const float y = c1 * a + c2 * b + in[i] * g; b = a; a = y; l[i] += y * pl; r[i] += y * pr; }
         }
         if (smp) for (int i = 0; i < kBlock; ++i) { const float a = std::max (std::abs (l[i]), std::abs (r[i])); lim = std::max (a, lim * relax); const float d = lim > 0.35f ? 0.35f * std::pow (lim / 0.35f, 0.25f) / lim : 1; l[i] *= d; r[i] *= d; }      // anhaltende Toene schaukeln sich in den Resonanzen auf, hier abfangen
@@ -900,7 +953,7 @@ struct Voice
     int note = -1; bool held = false, sus = false; uint64_t age = 0;
     float vel = 0, pitch = 60, cut[2] {}, amp = 0, rnd = 0; bool fresh = true;
     Env e[kEnvs]; Lfo l[kLfos]; Filter f[2]; DigiFormer df; std::array<Osc, kOscs> osc; Rng rng, krng; Komplex kx; float src[kSrc] {};
-    int uni = 0, wait = 0, off = 0, lag = 0; float upos = 0, upan = 0, ugain = 1, last[2] {}, tail[2] {};      // Unisono: Platz im Stapel, Verzoegerung in Samples. tail: Rest der gestohlenen Stimme, klingt schnell aus
+    int uni = 0, wait = 0, off = 0, lag = 0; float upos = 0, upan = 0, ugain = 1, last[2] {}, tail[2] {}, pa[kSlots] {};      // Unisono: Platz im Stapel, Verzoegerung in Samples. tail: Rest der gestohlenen Stimme, klingt schnell aus
     bool active() const { return e[0].st != Env::idle; }
 };
 // Platz i von n im Unisono-Stapel, -1..1. Die erste Stimme liegt der Mitte am naechsten.
@@ -940,7 +993,7 @@ public:
 
     void prepare (double rate)
     {
-        sr = (float) rate; for (auto& x : v) x.df.prepare (sr);
+        sr = (float) rate; for (auto& x : v) { x.df.prepare (sr); for (auto& o : x.osc) o.prepare(); }
         fx.prepare (sr); fx.dt[0] = fx.dt[1] = p[pDlyTime];
         pos = kBlock; allOff();
     }
@@ -1011,7 +1064,7 @@ private:
         x.vel = vel; x.pitch = p[pGlide] > 0.001f && (p[pGlideType] < 0.5f || legato) ? lastPitch : (float) x.note; x.fresh = true; x.rnd = x.rng.next();
         x.f[0].reset(); x.f[1].reset(); x.df.reset(); if (idle) x.amp = 0;      // der alte Klang lebt nur noch in tail weiter
         for (int o = 0; o < kOscs; ++o) { x.osc[(size_t) o].start (x.rng, p + o * kOscP); x.osc[(size_t) o].zone = set[(size_t) o]->pick (x.note, std::clamp ((int) std::lround (vel * 127), 1, 127), turn[o]++); }
-        for (int i = 0; i < kLfos; ++i) { auto& l = x.l[i]; const float f = p[lfo (i, lPhase)]; l.ph = f > 0.999f ? x.rng.uni() : f; l.age = 0; l.old = l.held; l.held = x.rng.next(); }
+        for (int i = 0; i < kLfos; ++i) { auto& l = x.l[i]; const float f = p[lfo (i, lPhase)]; l.ph = f > 0.999f ? x.rng.uni() : f; l.age = 0; l.old = l.held; l.held = x.rng.next(); } std::fill (x.pa, x.pa + kSlots, 0.0f);
         for (int i = 0; i < kEnvs; ++i) { if (i) x.e[i] = Env(); x.e[i].on(); }
         x.kx.start (p, x.krng); x.src[sVel] = x.vel; x.src[sKey] = ((float) x.note - 60) / 48; x.src[sRandom] = x.rnd; x.src[sRandUni] = 0.5f + 0.5f * x.rnd; x.src[sConst] = 1; x.src[sEnvAmp] = 0; x.src[sUniPos] = x.upos;
     }
@@ -1028,6 +1081,35 @@ private:
         return any;
     }
 
+    // LFOs im Hoerbereich. Diese Ziele rechnen je Abtastwert, alle anderen bekommen den Wert am Blockanfang
+    static bool fastDst (const float* p, int d)
+    {
+        if (d == dPitch || d == dAmp || d == dCut1 || d == dCut2) return true; if (d < dOsc0 || d >= dCut1) return false;
+        const int o = (d - dOsc0) / kOscDst, k = (d - dOsc0) % kOscDst, m = (int) p[osc (o, oMode)]; return k == xPitch || k == xLevel || k == xPan || (m == mWavetable && k == xM0) || (m == mWaveform && k == xM0 + 2);
+    }
+    static bool audio (const float* p) { for (int l = 0; l < kLfos; ++l) if (p[aud (l, aOn)] > 0.5f) return true; return false; }
+    struct AudioMod
+    {
+        float pit[kOscs][kBlock], mac[kOscs][kBlock], lev[kOscs][kBlock], pan[kOscs][kBlock], c[2][kBlock], a[kBlock], top[kOscs] { 1, 1, 1 }, span[kOscs] {}; bool pitch[kOscs] {}, macs[kOscs] {}, levs[kOscs] {}, pans[kOscs] {}, cut = false, amp = false;
+        Fast osc (int o) const { return { pitch[o] ? pit[o] : nullptr, macs[o] ? mac[o] : nullptr, levs[o] ? lev[o] : nullptr, pans[o] ? pan[o] : nullptr, top[o], span[o] }; }
+    };
+    float audHz (const float* p, int l, float base) const { const float* a = p + aud (l, 0); return std::clamp ((a[aOn] > 1.5f ? hz (base) * audRatios()[(size_t) a[aRatio]].x * std::exp2 (a[aFine] / 1200) : a[aFreq]) * p[lfo (l, lRate)] / std::max (0.001f, this->p[lfo (l, lRate)]), 1.0f, 0.45f * sr); }
+    void fastMod (Voice& x, const float* p, const float* src, const int* list, int n, float base, AudioMod& am)
+    {
+        float y[kLfos][kBlock], inc[kLfos] {}; bool use[kLfos] {}; for (int i = 0; i < n; ++i) use[(int) p[pSlot0 + list[i] * 3] - sLfo1] = true;
+        for (int l = 0; l < kLfos; ++l) if (p[aud (l, aOn)] > 0.5f) { inc[l] = audHz (p, l, base) / sr; if (use[l]) x.l[l].fast (y[l], p + lfo (l, 0), inc[l], x.rng); else { auto& f = x.l[l]; f.ph += inc[l] * kBlock; if (f.ph >= 1) { f.ph -= std::floor (f.ph); f.old = f.held; f.held = x.rng.next(); } } }
+        for (int i = 0; i < n; ++i)
+        {
+            const int s = list[i], l = (int) p[pSlot0 + s * 3] - sLfo1, d = (int) p[pSlot0 + s * 3 + 1]; const float* q = p + lfo (l, 0); const float* c = p + pCtl0 + s * 2; const float* w = y[l];
+            const float to = std::clamp ((p[pSlot0 + s * 3 + 2] + (c[0] > 0.5f ? src[(int) c[0]] * c[1] : 0)) * q[lAmt] * Lfo::swell (q, x.l[l].age), -2.0f, 2.0f), from = x.pa[s], st = (to - from) / kBlock; x.pa[s] = to; float a = from;
+            auto add = [&] (float* b, bool& on, float init) { if (! on) std::fill (b, b + kBlock, init); on = true; for (int j = 0; j < kBlock; ++j) { a += st; b[j] += a * w[j]; } a = from; };
+            auto ring = [&] (float* b, bool& on) { if (! on) std::fill (b, b + kBlock, 1.0f); on = true; for (int j = 0; j < kBlock; ++j) { a += st; b[j] *= std::max (0.0f, 1 - std::abs (a)) + a * w[j]; } a = from; };      // bis 50 % AM, darueber immer mehr Ringmodulation
+            auto fm = [&] (int o) { if (! am.pitch[o]) std::fill (am.pit[o], am.pit[o] + kBlock, 1.0f); am.pitch[o] = true; const float mean = p[lfo (l, lPol)] > 0.5f ? 0.5f * (x.l[l].dc + 1) : x.l[l].dc; for (int j = 0; j < kBlock; ++j) { a += st; am.pit[o][j] += 8 * a * std::abs (a) * (w[j] - mean); } a = from; const float h = 8 * to * to; am.top[o] += h; am.span[o] += h * (1 + std::abs (mean)) / (4 * std::max (1e-4f, inc[l])); };      // lineare FM durch Null, die Tonhoehe bleibt stehen
+            if (d == dPitch) for (int o = 0; o < kOscs; ++o) fm (o); else if (d == dAmp) ring (am.a, am.amp); else if (d == dCut1 || d == dCut2) { if (! am.cut) { std::fill (am.c[0], am.c[0] + kBlock, 0.0f); std::fill (am.c[1], am.c[1] + kBlock, 0.0f); } am.cut = true; bool on = true; add (am.c[d == dCut2], on, 0); }
+            else { const int o = (d - dOsc0) / kOscDst, k = (d - dOsc0) % kOscDst; if (k == xPitch) fm (o); else if (k == xLevel) ring (am.lev[o], am.levs[o]); else if (k == xPan) add (am.pan[o], am.pans[o], 0); else add (am.mac[o], am.macs[o], 0); }
+        }
+    }
+
     void voice (Voice& x, float* L, float* R)
     {
         auto cl01 = [] (float z) { return std::clamp (z, 0.0f, 1.0f); };
@@ -1038,15 +1120,15 @@ private:
         const float dT = kBlock / sr, target = (float) x.note; if (p[pGlide] > 0.001f) x.pitch += (target - x.pitch) * (1 - std::exp (-4 * dT / p[pGlide])); else x.pitch = target;
         float en[kEnvs]; auto& src = x.src; for (int i = 0; i < kEnvs; ++i) { const float* q = p + env (i, 0); en[i] = x.e[i].step (q, dT); if (i == 0) { en[0] *= 1 - q[eVel] * (1 - x.vel); en[0] *= en[0]; } }      // Lautstaerke ist quadratisch, auch ueber Velocity
         auto depth = [&] (int e) { return p[env (e, eAmt)] + p[env (e, eVel)] * x.vel; };           // Amount und Velocity addieren sich
-        for (int i = 0; i < kLfos; ++i) { const float* q = p + lfo (i, 0); x.l[i].go (q, dT, x.rng, bpm, playing ? arp.beat : -1.0); if (q[lMode] > 0.5f) { const auto& z = glfo[i]; x.l[i].ph = z.ph; x.l[i].held = z.held; x.l[i].old = z.old; } src[sLfo1 + i] = x.l[i].out (q, x.l[i].age); }
+        for (int i = 0; i < kLfos; ++i) { const float* q = p + lfo (i, 0); if (p[aud (i, aOn)] > 0.5f) { x.l[i].age += dT; src[sLfo1 + i] = x.l[i].out (q, x.l[i].age); continue; } x.l[i].go (q, dT, x.rng, bpm, playing ? arp.beat : -1.0); if (q[lMode] > 0.5f) { const auto& z = glfo[i]; x.l[i].ph = z.ph; x.l[i].held = z.held; x.l[i].old = z.old; } src[sLfo1 + i] = x.l[i].out (q, x.l[i].age); }
         src[sEnvF1] = en[1]; src[sEnvF2] = en[2]; for (int i = 0; i < 3; ++i) src[sFree1 + i] = en[3 + i] * depth (3 + i);
         src[sEnvAmp] = en[0]; src[sVel] = x.vel; src[sWheel] = wheel; src[sTouch] = touch; src[sKey] = (x.pitch - 60) / 48; src[sRandom] = x.rnd; globals (src);
         x.kx.go (p, dT, x.krng, bpm, playing ? arp.beat : -1.0); if (p[pKxMode] > 0.5f && p[pKxMode] < 1.5f) { x.kx.ph = gkx.ph; x.kx.n = gkx.n; } src[sKomplex] = x.kx.out (p, pat.data(), dT, x.kx.age);
-        float md[kDst] = {}; for (int s = 0; s < kSlots; ++s) { const float* q = p + pSlot0 + s * 3; if (q[0] > 0.5f && q[1] > 0.5f && q[1] < (float) kDst - 0.5f) md[(int) q[1]] += slot (s, src); }
+        float md[kDst] = {}; int fast[kSlots], fasts = 0; for (int s = 0; s < kSlots; ++s) { const float* q = p + pSlot0 + s * 3; if (q[0] > 0.5f && q[1] > 0.5f && q[1] < (float) kDst - 0.5f) { if (const int l = (int) q[0] - sLfo1; l >= 0 && l < kLfos && p[aud (l, aOn)] > 0.5f && fastDst (p, (int) q[1])) fast[fasts++] = s; else md[(int) q[1]] += slot (s, src); } }
         auto semis = [] (float m) { return 24 * m * std::abs (m); };
 
         const int route = (int) p[pRouting]; float bus[4][2][kBlock] = {};                  // 0 Filter, 1 Former, 2 direkt, 3 beide (Parallel)
-        float tone[kOscs][2][kBlock] = {}; const float base = x.pitch + bend * p[pBend] + semis (md[dPitch]) + (x.upos == 0 ? 0 : uniCents (x.upos, p[pUniDet]) * 0.01f);  const bool show = x.age == newest && x.uni == 0;
+        float tone[kOscs][2][kBlock] = {}; const float base = x.pitch + bend * p[pBend] + semis (md[dPitch]) + (x.upos == 0 ? 0 : uniCents (x.upos, p[pUniDet]) * 0.01f); AudioMod am; if (fasts || audio (p)) fastMod (x, p, src, fast, fasts, base, am);  const bool show = x.age == newest && x.uni == 0;
         for (int o = 0; o < kOscs; ++o)
         {
             const float *q = p + o * kOscP, *m = md + dOsc0 + o * kOscDst; auto& os = x.osc[(size_t) o]; float mac[kMacros]; for (int j = 0; j < kMacros; ++j) mac[j] = cl01 (q[oM0 + j] + m[xM0 + j]);
@@ -1069,7 +1151,7 @@ private:
             if (show) for (int j = 0; j < kMacros; ++j) live.macro[o][j].store (std::min (1.0f, mac[j]), std::memory_order_relaxed);
             const float lev = cl01 (q[oLevel] + m[xLevel]);
             const int dest = (int) q[oDest], b = dest == 0 ? (route == 2 ? 3 : route) : dest - 1;
-            os.render (tone[o][0], tone[o][1], q, mac, lev * lev, q[oPan] + m[xPan], hz (base + q[oSemi] + q[oFine] * 0.01f + semis (m[xPitch]) + os.var * p[pPitchVar] * 0.3f), sr, wave (o), own[(size_t) o] ? own[(size_t) o]->wave() : Tables::Wave { nullptr, 0 }, zone (o, os.zone), x.rng, kp[o].data(), x.pitch, x.vel, ! x.e[0].gone);
+            os.render (tone[o][0], tone[o][1], q, mac, lev * lev, q[oPan] + m[xPan], hz (base + q[oSemi] + q[oFine] * 0.01f + semis (m[xPitch]) + os.var * p[pPitchVar] * 0.3f), sr, wave (o), own[(size_t) o] ? own[(size_t) o]->wave() : Tables::Wave { nullptr, 0 }, zone (o, os.zone), x.rng, kp[o].data(), x.pitch, x.vel, ! x.e[0].gone, am.osc (o));
             const float rg = o == 0 ? 0 : p[o == 1 ? pRing12 : pRing13] * 1.6f;
             for (int c = 0; c < 2; ++c) for (int i = 0; i < kBlock; ++i) bus[b][c][i] += tone[o][c][i] + rg * tone[0][c][i] * tone[o][c][i];
         }
@@ -1078,6 +1160,16 @@ private:
         x.fresh = false;
         const auto ls = linkFilters ((int) p[pLink], x.cut[0], x.cut[1], cl01 (resKnob (p[pRes1]) + md[dRes1]), cl01 (resKnob (p[pRes2]) + md[dRes2]));
         float fc[2]; FilterCoef co[2]; for (int k = 0; k < 2; ++k) { fc[k] = std::clamp (std::exp2 (std::clamp (ls.cut[k], 0.0f, 17.0f)), kCutMin, std::min (kCutMax, 0.45f * sr)); co[k] = filterCoef ((int) p[k ? pModel2 : pModel1], fc[k], ls.res[k], sr); }
+        float fg[2][2][kBlock]; if (am.cut)       // Cutoff im Hoerbereich. Filter 2 folgt so, wie es der Link vorgibt
+        {
+            const int lk = (int) p[pLink]; const float up = lk == lOppose || (lk == lEndless && x.cut[0] > std::log2 (kCutMin) + 0.5f * kCutSpan) ? -1.0f : lk == lEscape ? 1.25f : 1.0f, top = std::min (kCutMax, 0.45f * sr);
+            for (int k = 0; k < (ls.second ? 2 : 1); ++k) for (int i = 0; i < kBlock; ++i)
+            {
+                const float o = k == 0 ? am.c[0][i] : lk == lIndep ? am.c[1][i] : up * am.c[0][i] + (lk == lLinked ? am.c[1][i] : 0), f = std::exp2 (std::clamp (o * kCutSpan, -14.0f, 14.0f));
+                fg[k][1][i] = std::tan (kPi * std::clamp (co[k].f2 * f, kCutMin, top) / sr); fg[k][0][i] = co[k].f1 == co[k].f2 ? fg[k][1][i] : std::tan (kPi * std::clamp (co[k].f1 * f, kCutMin, top) / sr);
+            }
+            if (! ls.second) for (int j = 0; j < 2; ++j) std::copy_n (fg[0][j], kBlock, fg[1][j]);
+        }
         const float da = cl01 (p[pDfAmt] + md[dDfAmt]), dc = cl01 (p[pDfCol] + md[dDfCol]); const int dt_ = (int) p[pDfType];
         const float drv = 1 + p[pDrive] * p[pDrive] * 14, comp = 1 / std::pow (drv, 0.6f);
         auto filters = [&] (float b[2][kBlock])
@@ -1086,6 +1178,7 @@ private:
             for (int c = 0; c < 2; ++c) for (int i = 0; i < kBlock; ++i)
             {
                 float s = b[c][i]; if (drv > 1.001f) s = std::tanh (s * drv) * comp;
+                if (am.cut) { co[0].g1 = fg[0][0][i]; co[0].g2 = fg[0][1][i]; co[1].g1 = fg[1][0][i]; co[1].g2 = fg[1][1][i]; }
                 const float a = x.f[0].run (c, s, t1, co[0]);
                 b[c][i] = ls.second ? a + x.f[1].run (c, s, t2, co[1]) : a;
             }
@@ -1098,6 +1191,7 @@ private:
             add (bus[0], bus[3], 1); add (bus[1], bus[3], 1); filters (bus[0]); x.df.run (bus[1][0], bus[1][1], dt_, da, dc, sr); add (bus[2], bus[0], 0.7f); add (bus[2], bus[1], 0.7f);
         }
         const float to = en[0] * p[env (0, eAmt)] * std::max (0.0f, 1 + md[dAmp]) * 0.5f * x.ugain, ap = (x.upan * p[pUniPan] + 1) * 0.25f * kPi, pl = x.upan == 0 ? 1 : 1.41421356f * std::cos (ap), pr = x.upan == 0 ? 1 : 1.41421356f * std::sin (ap), step = (to - x.amp) / kBlock;
+        if (am.amp) for (int c = 0; c < 2; ++c) for (int i = 0; i < kBlock; ++i) bus[2][c][i] *= am.a[i];
         for (int i = 0; i < kBlock; ++i) { x.amp += step; L[i] += x.last[0] = bus[2][0][i] * x.amp * pl; R[i] += x.last[1] = bus[2][1][i] * x.amp * pr; }
 
         if (! show) return;

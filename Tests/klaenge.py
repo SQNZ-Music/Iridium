@@ -381,6 +381,7 @@ P('Lead','Pedal Hall',[WF('saw',.8,n=2,det=.2),WF('saw',.5,-12)],('lp24',2600,.2
 P('Drums & FX','Sequenced Kit',[X(WF('sine',.95,-24),rst=1),WF('white',.4,warp=.7)],('lp24',9000,.1,0,0),None,(.001,.35,0,.1,.4),'e1>pit:.55 s1>o2lvl:.8 s2>adec:.35',e={1:(.001,.12,0,.1)},fx='dm .08 df .3 rm .08',**SQ([0,24,19,24,0,24,0,24,0,24,19,24,0,0,19,22],[1,.45,.8,.45],[1],p1=[-.5,1,.6,1,-.5,1,-.5,1,-.5,1,.7,1,-.5,-.5,.7,1],p2=[.3,-1,-.2,-1,.3,-.9,.2,-.6]),dl_l=7,**DLY)
 exec(compile(open(os.path.join(H,'klaenge2.py'),encoding='utf8').read(),'klaenge2.py','exec'))
 exec(compile(open(os.path.join(H,'klaenge3.py'),encoding='utf8').read(),'klaenge3.py','exec'))
+exec(compile(open(os.path.join(H,'klaenge4.py'),encoding='utf8').read(),'klaenge4.py','exec'))
 # Angeschlagene Klaenge: jeder Anschlag beginnt in derselben Phase
 for c,_,v in ALL:
     if c not in('Pad','Atmo','Strings','Motion'):

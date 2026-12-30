@@ -143,7 +143,7 @@ struct Kernels
     { float s = 0; for (int j = 0; j < kMacros; ++j) for (int i = 0; i < kMacDest; ++i) if ((int) K[kmac (j, i, 0)] == kdest (kernel, d)) s += K[kmac (j, i, 1)] * m[j]; return s; }
 
     // steady: Huellkurven stehen auf ihrem Sustain-Wert, abklingende auf halber Hoehe (fuer das Display)
-    void render (float* L, float* R, int n, const float* K, const float* m, float hz, float sr, int uni, float detune, float spread, float note, float vel, bool gate, bool steady, Rng& rng)
+    void render (float* L, float* R, int n, const float* K, const float* m, float hz, float sr, int uni, float detune, float spread, float note, float vel, bool gate, bool steady, Rng& rng, const float* fm = nullptr)
     {
         float md[kKern][kKD] = {}; for (int j = 0; j < kMacros; ++j) for (int i = 0; i < kMacDest; ++i) if (const int d = (int) K[kmac (j, i, 0)]; d > 0) md[(d - 1) / kKD][(d - 1) % kKD] += K[kmac (j, i, 1)] * m[j];
         struct C { int k, type, mod, src[3], ns, mip, frame, frames; bool out; float inc, fb, a, da, l, r, pos; const float *w0, *w1; } c[kKern]; int cnt = 0; bool used[kKern] = {}; auto cl = [] (float x) { return std::clamp (x, 0.0f, 1.0f); }; auto& T = Tables::get();
@@ -189,7 +189,7 @@ struct Kernels
                     }
                     s.y2[k] = s.y1[k]; s.y1[k] = y; float o = y * a[j]; if (q.mod == kmRing && q.ns) o *= in; else if (q.mod == kmAm && q.ns) o *= 1 + in;
                     o = std::clamp (o, -6.0f, 6.0f); s.out[k] = o;      // Schleifen aus Ring und AM koennen sich sonst aufschaukeln
-                    s.ph[k] = frac (s.ph[k] + q.inc * det + (q.mod == kmTrue && q.ns ? dev * in : 0)); if (q.out) { l += o * q.l; r += o * q.r; }
+                    s.ph[k] = frac (s.ph[k] + q.inc * det * (fm ? fm[i] : 1.0f) + (q.mod == kmTrue && q.ns ? dev * in : 0)); if (q.out) { l += o * q.l; r += o * q.r; }
                 }
                 L[i] += l * ul; R[i] += r * ur;
             }
