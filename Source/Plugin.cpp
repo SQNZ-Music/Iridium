@@ -229,6 +229,7 @@ void OsmiaProcessor::readSound (const XmlElement& xml)
         if (v.count ("dr_am")) v["dr_am"] = osmia::oldDriveAmount (v["dr_am"]);
     }
     if (v.count ("ph_md") == 0) for (auto& q : osmia::oldEffects()) { auto& z = v.try_emplace (q.id, q.def).first->second; z = q.f (z); }      // vor 0.17: Effekte umrechnen
+    if (v.count ("co_in") == 0) osmia::before18 ([&] (const std::string& id, float d) { const auto z = v.find (String (id)); return z == v.end() ? d : z->second; }, [&] (const std::string& id, float z) { v[String (id)] = z; });
     if (auto* k = x->getChildByName ("KERNEL")) readKernel (ValueTree::fromXml (*k));
     else for (int o = 0; o < osmia::kOscs; ++o)               // Klang aus 0.7: alter Kernel
     {
@@ -444,6 +445,9 @@ void OsmiaProcessor::readTree (ValueTree t)
     {
         auto z = t.getChildWithProperty ("id", q.id); if (! z.isValid()) { z = ValueTree ("PARAM", { { "id", q.id }, { "value", q.def } }); t.appendChild (z, nullptr); } z.setProperty ("value", (double) q.f ((float) (double) z["value"]), nullptr);
     }
+    if (! t.getChildWithProperty ("id", "co_in").isValid())    // vor 0.18
+        osmia::before18 ([&] (const std::string& id, float d) { const auto z = t.getChildWithProperty ("id", String (id)); return z.isValid() ? (float) (double) z["value"] : d; },
+                         [&] (const std::string& id, float x) { auto z = t.getChildWithProperty ("id", String (id)); if (! z.isValid()) { z = ValueTree ("PARAM", { { "id", String (id) } }); t.appendChild (z, nullptr); } z.setProperty ("value", (double) x, nullptr); });
     state.replaceState (t);
 }
 

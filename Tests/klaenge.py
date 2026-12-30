@@ -32,6 +32,7 @@ def weg(r,modell=None):
     for i in range(5,16):
         if KY[i]>=k>=KY[i+1]: return (i+(log(KY[i])-log(k))/(log(KY[i])-log(KY[i+1])))/16
     return 0
+NEU18=False      # fuer Klaenge in den Gesetzen ab 0.18
 NEU17=False      # erst ab klaenge3.py sind die Effektregler in den gemessenen Gesetzen notiert, aeltere werden umgerechnet wie in Engine.h (oldEffects)
 def _rt(x):
     X=[0,.252,.504,.709,.866,1]; T=[.565,1.06,2.06,3.91,8.8,24]; i=0
@@ -47,6 +48,20 @@ def _ors(s):
 def fx17(v):
     mix=lambda r:2/math.pi*math.atan(r); fade=lambda m:1 if m>.999 else mix(m/(1-m))
     for k,d,f in(('cho',0,lambda x:mix(.8*x)),('ch_dp',.4,lambda x:(x/2.1)**(1/3)),('dm',0,mix),('dl_lo',0,lambda x:0 if x<.001 else math.sqrt(20*2**(6*x)/7000)),('dl_hi',0,lambda x:0 if x<.001 else (math.sqrt(.1764+36.8*max(0,14.05-math.log2(18000*2**(-6*x))))-.42)/18.4),('rs',.6,_ors),('rv_co',0,lambda x:-.65+.35*x if x<=0 else -.65+1.4*x),('tr_dp',.6,lambda x:1-math.sqrt(max(0,1-x))),('ph_mx',.5,fade),('fl_mx',.5,fade)): v[k]=round(f(v.get(k,d)),4)
+def fx18(v):     # wie before18 in Engine.h: Kompressor, Flanger-Tiefe, Low Cut, Hall-Gain
+    on={int(v.get(f'fx{k}',d)) for k,d in((1,3),(2,5),(3,6),(4,0),(5,0))}
+    if 8 in on:
+        t=v.get('co_th',-20); n=min(0,max(-45,t+9.96)); r=1-1/v.get('co_ra',3); v['co_th']=round(n,2)
+        if v.get('co_au',1)>.5: v['co_out']=round(v.get('co_out',0)+(n-.6*t+1.5)*r,2)
+    if 2 in on: c,d=v.get('fl_dl',2.5),v.get('fl_dp',.7); v['fl_dl']=round(max(.1,c*(1-.95*d)),3); v['fl_dp']=round((1.9*c*d/31.6)**.25,3)
+    if v.get('dl_lo',0)>0: v['dl_lo']=round((.28*v['dl_lo']**2)**(1/3),3)
+    m=v.get('rm',.15); x=v.get('rs',.6)*4; i=min(3,int(x)); D=(1,-1,-5.5,-6.5,-6.5); v['rm']=round(min(.97,math.sqrt(m/(1-.4*m)/3.16/10**((D[i]+(x-i)*(D[i+1]-D[i]))/20))),3)
+    for k in'12':
+        if v.get('fmod'+k,0)==1: v['cut'+k]=round(min(19912,13.4543*v.get('cut'+k,19912)),1)
+    for i in(1,2,3):
+        if v.get(f'osc{i}_mode')==1 and v.get(f'osc{i}_lvl',0)>0:
+            z=int(v.get(f'osc{i}_m0',0)*8)
+            if z in(4,5): v[f'osc{i}_lvl']=round(min(1,v[f'osc{i}_lvl']*(1.41421 if z==4 else .9177)),3)
 ALL=[]
 FERTIG={'Peak Bass','Sync Lead','Kernel Keys','Glass Horizon','Particle Cloud','Struck Metal','Wide Saws','Shard Sequence','Twin Peaks Pad','Comb Strings'}
 def P(cat,name,osc,f=('lp24',19912,.0,0,.3),fe=None,a=(.005,.6,.8,.3,.65),m='',l={},fx='',mono=0,modell=None,f2=None,df=None,e={},**x):
@@ -104,6 +119,7 @@ def P(cat,name,osc,f=('lp24',19912,.0,0,.3),fe=None,a=(.005,.6,.8,.3,.65),m='',l
     if cat=='Bass':                                    # auf tiefen Tasten soll der Grundton hoerbar sein, nicht eine Oktave darunter
         for i in range(len(osc)): v[f'osc{i+1}_semi']+=12
     if not NEU17: fx17(v)
+    if not NEU18: fx18(v)
     ALL.append((cat,name,v))
 MONO=dict(mono=1)
 

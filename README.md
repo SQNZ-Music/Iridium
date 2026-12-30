@@ -1,4 +1,4 @@
-# Osmia 0.17
+# Osmia 0.18
 
 Software-Synthesizer als VST3, AU und eigenständige App. Aufbau und Verhalten orientieren sich an moderner Wavetable-Hardware. Die Kennlinien stammen aus eigenen Messungen am Gerät, Code, Wavetables, Presets und Gestaltung sind selbst gemacht.
 

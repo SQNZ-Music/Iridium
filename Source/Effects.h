@@ -31,18 +31,18 @@ struct Biq
 struct Effects
 {
     float sr = 48000; Rail cho[2], fla[2], del[2], pre[2]; std::vector<float> rv[8]; size_t ri[8] {}; float rl[8] {}, rb[8] {}, dt[2] { 0.3f, 0.3f }, cph = 0, fph = 0, pph = 0, tph = 0, rph = 0;
-    float cf[2] {}, ff[2] {}, fd = 0.003f, pz[2][16] {}, py[2] {}, pc[2][16] {}, pq[2] {}, tg[2] { 1, 1 }, dlo[2] {}, dhi[2] {}, env = 0, gain = 1, red = 0, dc[2][2] {}, tone[2] {}, hp[2] {}; Biq eq[4]; bool was[kFxTypes] {};
+    float cf[2] {}, ff[2] {}, fd = 0.003f, fsw = 0, pz[2][16] {}, py[2] {}, pc[2][16] {}, pq[2] {}, tg[2] { 1, 1 }, dlo[2] {}, dhi[2] {}, env = 0, peak = 0, gain = 1, red = 0, dc[2][2] {}, tone[2] {}, hp[2] {}; Biq eq[4]; bool was[kFxTypes] {};
 
     void prepare (float rate)
     {
-        sr = rate; for (int c = 0; c < 2; ++c) { cho[c].size (0.15 * sr); fla[c].size (0.05 * sr); del[c].size (8.1 * sr); pre[c].size (0.3 * sr); }
+        sr = rate; for (int c = 0; c < 2; ++c) { cho[c].size (0.15 * sr); fla[c].size (0.08 * sr); del[c].size (8.1 * sr); pre[c].size (0.55 * sr); }
         static const float ms[8] = { 29.7f, 37.1f, 41.1f, 43.7f, 53.3f, 59.9f, 67.1f, 73.3f }; for (int i = 0; i < 8; ++i) { rv[i].assign ((size_t) (ms[i] * 0.001 * sr), 0); ri[i] = 0; rl[i] = rb[i] = 0; }
-        for (auto& x : was) x = false; for (auto& q : eq) q = Biq(); env = 0; gain = 1;
+        for (auto& x : was) x = false; for (auto& q : eq) q = Biq(); env = peak = 0; gain = 1;
     }
     void reset (int t)      // beim Einschalten keine alten Echos
     {
         for (int c = 0; c < 2; ++c) { if (t == fxChorus) { cho[c].clear(); cf[c] = 0; } if (t == fxFlanger) { fla[c].clear(); ff[c] = 0; } if (t == fxDelay) { del[c].clear(); dlo[c] = dhi[c] = 0; } if (t == fxReverb) { pre[c].clear(); hp[c] = 0; } if (t == fxPhaser) { std::fill (pz[c], pz[c] + 16, 0.0f); py[c] = pq[c] = 0; std::fill (pc[c], pc[c] + 16, 0.0f); } if (t == fxDrive) dc[c][0] = tone[c] = 0; if (t == fxTrem) tg[c] = 1; }
-        if (t == fxComp) env = 0;
+        if (t == fxComp) env = peak = 0;
         if (t == fxReverb) for (int i = 0; i < 8; ++i) { std::fill (rv[i].begin(), rv[i].end(), 0.0f); rl[i] = rb[i] = 0; } if (t == fxEq) for (auto& q : eq) for (auto& c : q.z) c[0] = c[1] = 0;
     }
     static float wave (int s, float q) { q -= std::floor (q); return s == 0 ? std::sin (kTwoPi * q) : s == 1 ? 1 - 4 * std::abs (q - std::floor (q + 0.5f)) : q < 0.5f ? 1.0f : -1.0f; }
@@ -87,8 +87,8 @@ struct Effects
             case fxFlanger:
                 for (int i = 0; i < kBlock; ++i)
                 {
-                    turn (fph, p[pFlRate], sr); fd += (p[pFlDelay] * 0.001f - fd) * 0.0005f; const float a = 0.5f * kPi * p[pFlMix], dry = std::cos (a), wet = std::sin (a);
-                    for (int c = 0; c < 2; ++c) { fla[c].push (io[c][i] + p[pFlFb] * ff[c]); const float w = fla[c].tap (std::max (1.0f, fd * (1 + 0.95f * p[pFlDepth] * wave (0, fph + 0.5f * p[pFlPhase] * (float) c)) * sr)); ff[c] = std::tanh (w * 0.25f) * 4; io[c][i] = io[c][i] * dry + w * wet; }
+                    turn (fph, p[pFlRate], sr); fsw += (flangerSweep (p[pFlDepth]) * 0.001f - fsw) * 0.0005f; fd += (p[pFlDelay] * 0.001f - fd) * 0.0005f; const float a = 0.5f * kPi * p[pFlMix], dry = std::cos (a), wet = std::sin (a);
+                    for (int c = 0; c < 2; ++c) { fla[c].push (io[c][i] + p[pFlFb] * ff[c]); const float w = fla[c].tap (std::max (1.0f, (fd + fsw * (0.5f + 0.5f * wave ((int) p[pFlShape], fph + 0.5f * p[pFlPhase] * (float) c))) * sr)); ff[c] = std::tanh (w * 0.25f) * 4; io[c][i] = io[c][i] * dry + w * wet; }
                 }
                 break;
             case fxPhaser:
@@ -131,7 +131,7 @@ struct Effects
             case fxReverb:      // 8 rueckgekoppelte Leitungen mit Householder-Matrix
             {
                 // Nachhallzeit und Color gemessen: Color 0 klingt in allen Lagen gleich lang, links verkuerzt es die Hoehen, rechts die Tiefen
-                const float rm = p[pRevMix], t60 = reverbTime (p[pRevSize]), col = p[pRevColor], lo = std::max (0.0f, col), hi = std::max (0.0f, -col), damp = 1 - std::exp (-kTwoPi * 1500 * std::exp2 (5.5f * (1 - hi)) / sr), kl = 1 - std::exp (-kTwoPi * 90 * std::exp2 (3.4f * lo) / sr), md = p[pRevDepth] * 0.0012f * sr, pd = p[pRevPre] * sr;
+                const float rm = reverbLevel (p[pRevSize]) * p[pRevMix] * p[pRevMix], keep = std::clamp ((1 - p[pRevMix]) * 50, 0.0f, 1.0f), t60 = reverbTime (p[pRevSize]), col = p[pRevColor], lo = std::max (0.0f, col), hi = std::max (0.0f, -col), damp = 1 - std::exp (-kTwoPi * 1500 * std::exp2 (5.5f * (1 - hi)) / sr), kl = 1 - std::exp (-kTwoPi * 90 * std::exp2 (3.4f * lo) / sr), md = p[pRevDepth] * 0.0012f * sr, pd = p[pRevPre] * sr;
                 float gm[8], gh[8], gl[8]; for (int j = 0; j < 8; ++j) { const float len = 3 * (float) rv[j].size() / sr; gm[j] = std::pow (10.0f, -len / t60); gh[j] = std::pow (10.0f, -len * 1.05f * hi * hi); gl[j] = 1 - std::pow (10.0f, -len * 1.5f * std::min (1.0f, 1.3f * lo)); }
                 for (int i = 0; i < kBlock; ++i)
                 {
@@ -144,7 +144,7 @@ struct Effects
                     }
                     for (int j = 0; j < 8; ++j) { rv[j][ri[j]] = in[(j & 1) ? 1 : 0] * 0.35f + q[j] - sum * 0.25f; if (++ri[j] >= rv[j].size()) ri[j] = 0; }
                     float w[2] = { o[0] + o[2] - o[4] + o[6], o[1] - o[3] + o[5] + o[7] };
-                    L[i] = l * (1 - 0.4f * rm) + rm * w[0]; R[i] = r * (1 - 0.4f * rm) + rm * w[1];
+                    L[i] = l * keep + rm * w[0]; R[i] = r * keep + rm * w[1];
                 }
                 break;
             }
@@ -157,8 +157,8 @@ struct Effects
                 break;
             case fxComp:
             {
-                const float th = p[pCoThr], ra = 1 - 1 / p[pCoRatio], ka = 1 - std::exp (-1 / (p[pCoAtt] * 0.001f * sr)), kr = 1 - std::exp (-1 / (p[pCoRel] * 0.001f * sr)), mk = std::pow (10.0f, (p[pCoOut] + (p[pCoAuto] > 0.5f ? -0.6f * th * ra : 0)) / 20);
-                for (int i = 0; i < kBlock; ++i) { const float a = std::max (std::abs (L[i]), std::abs (R[i])) * level; env += (a > env ? ka : kr) * (a - env); const float over = 20 * std::log10 (env + 1e-6f) - th, g = over > 0 ? -over * ra : 0; red = g; const float m = std::pow (10.0f, g / 20) * mk; L[i] *= m; R[i] *= m; }
+                const float th = p[pCoThr], ra = 1 - 1 / p[pCoRatio], ka = 1 - std::exp (-1 / (p[pCoAtt] * 0.001f * sr)), kr = 1 - std::exp (-1 / (p[pCoRel] * 0.001f * sr)), kp = std::exp (-1 / (0.025f * sr)), mk = std::pow (10.0f, (p[pCoOut] + p[pCoIn] + (p[pCoAuto] > 0.5f ? -th * ra : 0)) / 20), in = level * std::pow (10.0f, (p[pCoIn] + kCompRef) / 20);
+                for (int i = 0; i < kBlock; ++i) { const float a = std::max (std::abs (L[i]), std::abs (R[i])) * in; peak = std::max (a, peak * kp); env += (peak > env ? ka : kr) * (peak - env); const float over = 20 * std::log10 (env + 1e-6f) - th, g = over > 0 ? -over * ra : 0; red = g; const float m = std::pow (10.0f, g / 20) * mk; L[i] *= m; R[i] *= m; }
                 break;
             }
             case fxTrem:

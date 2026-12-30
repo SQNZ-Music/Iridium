@@ -179,10 +179,39 @@ Osmia 0.16 folgt der Aufnahme bei Timbre-Modi, Skew, F0 Boost, HiCut, Q Curve un
 
 Osmia 0.17 folgt der Aufnahme beim EQ, bei den Nachhallzeiten, beim Echoverlauf und bei den Kerben des Phasers eng. Beim Kompressor kam die Fernsteuerung des Threshold nicht an, er ist nicht gemessen. Von Delay-Zeit und den Delay-Filtern gibt es je nur einen Messpunkt. Beim Flanger ist der Weg von Depth zwischen 0 und 1 offen. Nachrechnen: `Skripte/mess7.cpp`.
 
-### Messung 8 und Klangvergleich (vorbereitet, noch nicht aufgenommen)
+### Messung 8 und Klangvergleich
 
-Messung 8, Set 6, Platz 1 bis 8: Kompressor mit drei Einstellungen und Referenz, Tiefe des Flangers, Delay-Zeiten 0,3 · 0,5 · 0,7 · 1 mit vier Filterstellungen, Gain und Predelay des Halls. Vergleich, Platz 11 bis 20: zehn Klänge aus Bausteinen, die Osmia ohne fremde Wavetables und Samples nachbauen kann, alle mit derselben Phrase. Schritte in `Skripte/mess8.json`.
+Messung 8, Set 6, Platz 1 bis 8: Kompressor mit drei Einstellungen und Referenz, Tiefe des Flangers, Delay-Zeiten und Filter, Gain und Predelay des Halls. Vergleich, Platz 11 bis 20: zehn Klänge aus Bausteinen, die Osmia ohne fremde Wavetables und Samples nachbauen kann, alle mit derselben Phrase. Schritte in `Skripte/mess8.json`.
+
+**Ergebnis Messung 8** (x = Reglerstellung am Gerät, 0 bis 1)
+
+| Größe | Gesetz |
+|---|---|
+| Kompressor Threshold | (x − 1) · 45 dB, harter Knick; 0 dB liegt 9 dB über einem vollen Sinus |
+| Ratio | 0,35 ergibt 5,1 : 1, 0,7 etwa 30 : 1, 1 begrenzt hart |
+| Input Gain | 0,75 ergibt +15 dB, also vermutlich ±30 dB |
+| Auto Gain | gleicht den Threshold voll aus (bei Ratio 1 gemessen) |
+| Release | Zeitkonstante etwa 0,23 / 0,41 / 0,58 s bei 0,2 / 0,4 / 0,6 |
+| Attack | 0 sofort, 0,5 etwa 50 ms |
+| Flanger Depth | zieht von der Mittenzeit nur nach oben: 31,6 ms · x⁴ |
+| Flanger Center | etwa 25 ms · x² |
+| Delay-Zeit | 2 s · x² |
+| Delay LowCut | 25 kHz · x³ |
+| Reverb Gain | x²; ganz aufgedreht verschwindet das Original |
+| Reverb Predelay | 0,5 s · x |
+
+**Ergebnis Klangvergleich**
+
+| Fund | Osmia seit 0.18 |
+|---|---|
+| LFO Speed | 100 Hz · x⁴, 0,35 ergibt 1,49 Hz |
+| Filter Keytrack | Reglerweg ±200 % |
+| Largo | der Versatz von 45 Halbtönen aus Messung 5 trat dort bei ganz offenem Regler mit Modulation auf, bei normaler Stellung fehlt er. Osmia rechnet ohne ihn, der Zusammenhang ist ungeklärt |
+| Reverb | bei Time ab 0,5 rund 6 dB leiser als bei kurzer Zeit |
+| Rauschen | Pink war 6 dB zu laut, Weiß 1,5 dB zu leise |
+
+Pegel im gehaltenen Akkord, Osmia minus Gerät mit einem gemeinsamen Versatz für alle Klänge: Saw Bass +0,4 · Filter Lead +0,0 · PWM Pad −0,8 · Super Saw −0,4 · Reso Pluck −0,2 · Stiff Bell −2,5 · Sync Lead +0,1 · Noise Sweep −4,3 · Drive Keys −0,8 · Flanged Strings −0,9 dB. Schwebungen, Pulsbreite und Flanger laufen frei, deshalb weichen dort einzelne Oktaven bei jedem Anschlag anders ab. Abweichungen, die bleiben: Rauschen im Akkord ist in Osmia leiser, und am Gerät klingt nach dem Loslassen etwa 35 dB unter dem Ton ein leiser Rest langsamer aus. Nachrechnen: `Skripte/mess8.cpp` und `Skripte/vergleich.cpp`.
 
 ## Noch geschätzt
 
-Attack und Decay des Exciters, Resonator mit Sample als Anreger, Wavetable-Modi außer Normal, Noisy, Drive-Kurven außer PNP im Effekt, der Kompressor, die Modulation des Halls.
+Attack und Decay des Exciters, Resonator mit Sample als Anreger, Wavetable-Modi außer Normal, Noisy, Drive-Kurven außer PNP im Effekt, Look Ahead des Kompressors, die Modulation des Halls.
