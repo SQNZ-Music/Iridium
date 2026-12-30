@@ -20,6 +20,10 @@ Neue Version holen:
 cd ~/Osmia && git pull && git submodule update --init && make plugin-mac && bash installer/macos.sh "$(cat VERSION)" bin ~/Desktop/Osmia-macOS.pkg
 ```
 
+## Für Windows bauen
+
+Geht online bei GitHub, ein Windows-Rechner ist dafür nicht nötig: Reiter „Actions“, links „Windows“, rechts „Run workflow“. Nach dem Durchlauf liegt unten auf der Seite des Laufs `Osmia-Windows` als ZIP mit dem Installer `Osmia-Windows.exe`. Er installiert das VST3 für 64-Bit-Windows ab Version 10 nach `C:\Program Files\Common Files\VST3`.
+
 ## Was drin ist
 
 - 3 Oszillatoren mit Wavetable, Waveform, Particle, Resonator oder Kernel
@@ -33,7 +37,7 @@ cd ~/Osmia && git pull && git submodule update --init && make plugin-mac && bash
 - Step-Sequencer mit 64 Schritten, 16 Tonleitern, Aufnahme und acht Parameterspuren
 - Komplex-Modulator mit zwei gezeichneten Kurven, auch als freie Hüllkurve
 - Unisono mit bis zu 8 Stimmen je Note (Verstimmung, Breite, versetzter Einsatz, auch als Ziel und Quelle in der Matrix), Glide bei jeder Note oder nur bei Legato
-- 16 Stimmen, 497 Klänge in 11 Gruppen und 16 Doppelklänge, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`), eigene Samples und Wavetables je Oszillator
+- 16 Stimmen, 497 Klänge in 11 Gruppen und 16 Doppelklänge, eigene Klänge speichern (Mac: `~/Library/Audio/Presets/Osmia`, Windows: `%APPDATA%\Osmia\Presets`), eigene Samples und Wavetables je Oszillator
 
 Kernel-Oszillator mit sechs frei verschaltbaren Kernels, eigenen Hüllkurven, 5 Modulationsarten, 12 Vorlagen und fünf Makros.
 
@@ -48,7 +52,7 @@ Noch offen: Pads und XY-Feld, gemeinsamer Vorrat von 16 Stimmen, MIDI-Ausgabe vo
 ## Ordner
 
 - `Source/`: Klangerzeugung (`Engine.h`, ohne JUCE), Plugin, Oberfläche, Presets
-- `installer/`: Mac-Installer
+- `installer/`: Installer für Mac und Windows
 - `Tests/`: Testprogramm, nur mit `-DOSMIA_TESTS=ON`
 - `Messungen/`: MIDI-Dateien, Mess-Presets für das Gerät, Skripte und die [Messergebnisse](Messungen/MESSWERTE.md)
 

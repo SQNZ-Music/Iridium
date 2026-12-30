@@ -8,6 +8,11 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")      # laeuft ohne nachinstallierte Laufzeit
+  add_compile_options(/utf-8 /bigobj)
+endif()
+
 set(JUCE_DIR "${CMAKE_SOURCE_DIR}/JUCE" CACHE PATH "JUCE-Ordner")
 if(EXISTS "${JUCE_DIR}/CMakeLists.txt")
   add_subdirectory(${JUCE_DIR} JUCE)
