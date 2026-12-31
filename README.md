@@ -60,7 +60,6 @@ Noch offen: Pads und XY-Feld, gemeinsamer Vorrat von 16 Stimmen, MIDI-Ausgabe vo
 
 ## Hinweise
 
-Dieses Projekt steht in keiner Verbindung zur Waldorf Music GmbH. „Waldorf“ und „Iridium“ sind Marken ihrer Inhaber und dienen hier nur der Beschreibung.
 
 Die Schrift „Osmia Sans“ in `Fonts/` ist die umbenannte Saira Semi Condensed (SIL Open Font License, siehe `Fonts/OFL.txt`).
 
